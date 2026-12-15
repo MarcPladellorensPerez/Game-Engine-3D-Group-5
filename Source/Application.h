@@ -3,6 +3,7 @@
 #include <vector>
 
 class Module;
+class ModuleTime;
 class ModuleWindow;
 class ModuleCamera;
 class ModuleRender;
@@ -20,6 +21,7 @@ public:
     bool CleanUp();
 
 public:
+    ModuleTime* time = nullptr;
     ModuleWindow* window = nullptr;
     ModuleCamera* camera = nullptr;
     ModuleRender* renderer = nullptr;

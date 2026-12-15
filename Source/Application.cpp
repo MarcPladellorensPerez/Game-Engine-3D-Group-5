@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "ModuleTime.h"
 #include "ModuleWindow.h"
 #include "ModuleCamera.h"
 #include "ModuleRender.h"
@@ -41,12 +42,15 @@ void Log(const char* format, ...)
 
 Application::Application()
 {
+    time = new ModuleTime();
     window = new ModuleWindow();
     camera = new ModuleCamera();
     renderer = new ModuleRender();
     scene = new ModuleScene();
     editor = new ModuleEditor();
 
+    // Time goes first so every module sees this frame's delta
+    modules.push_back(time);
     modules.push_back(window);
     modules.push_back(camera);
     modules.push_back(renderer);

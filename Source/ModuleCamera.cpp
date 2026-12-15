@@ -3,9 +3,11 @@
 #include "ModuleWindow.h"
 #include "GameObject.h"
 #include "ModuleScene.h"
+#include "ModuleTime.h"
 #include "ModuleEditor.h"
 #include "ComponentTransform.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
  
@@ -171,16 +173,8 @@ void ModuleCamera::SetAspectRatio(float aspect)
 
 UpdateStatus ModuleCamera::Update()
 {
-    static uint64_t lastCounter = 0;
-    uint64_t nowCounter = SDL_GetPerformanceCounter();
-    uint64_t freq = SDL_GetPerformanceFrequency();
-    float deltaTime = 0.016f;
-    if (lastCounter != 0)
-    {
-        deltaTime = static_cast<float>(nowCounter - lastCounter) / static_cast<float>(freq);
-        deltaTime = glm::clamp(deltaTime, 0.0001f, 0.1f);
-    }
-    lastCounter = nowCounter;
+    // The editor camera uses the real clock so it still moves while the game is paused
+    const float deltaTime = (App && App->time) ? (std::max)(App->time->GetRealDeltaTime(), 0.0001f) : 0.016f;
 
     if (App && App->window && (!App->editor || !App->editor->IsSceneWindowOpen()))
     {
