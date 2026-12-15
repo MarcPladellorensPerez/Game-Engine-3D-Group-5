@@ -3,7 +3,7 @@
     "type": 2,
     "assetPath": "assets/BakerHouse.fbx",
     "lastModified": 1792443937,
-    "optionsHash": 5683148574755214253,
+    "optionsHash": 5682898915341096386,
     "textureOptions": {
         "flipY": false,
         "flipX": false,
@@ -11,10 +11,10 @@
         "wrapMode": 0
     },
     "meshOptions": {
-        "globalScale": 1.0,
+        "globalScale": 0.009999999776482582,
         "ignoreCameras": true,
         "ignoreLights": true,
-        "axisConversion": 0
+        "axisConversion": 2
     },
     "generatedFiles": [
         "Library/Models/BakerHouse.cmodel",
