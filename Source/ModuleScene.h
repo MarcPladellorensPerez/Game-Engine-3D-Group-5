@@ -2,6 +2,7 @@
 #include "Module.h"
 #include <string>
 #include <vector>
+#include <cstdint>
 
 class GameObject;
 
@@ -34,6 +35,12 @@ public:
     std::string SerializeScene() const;
     bool DeserializeScene(const std::string& json);
 
+    // Play mode: the scene is serialized in memory and restored on Stop
+    void BeginPlay();
+    void EndPlay();
+
+    GameObject* FindGameObjectByUID(uint64_t uid) const;
+
     const std::string& GetCurrentScenePath() const { return currentScenePath; }
     bool HasUnsavedChanges() const { return modified; }
     void SetModified(bool value) { modified = value; }
@@ -47,4 +54,7 @@ private:
     GameObject* selectedGameObject = nullptr;
     std::string currentScenePath;
     bool modified = false;
+
+    std::string playBackup;
+    bool modifiedBeforePlay = false;
 };

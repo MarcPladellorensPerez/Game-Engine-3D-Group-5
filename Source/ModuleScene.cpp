@@ -1,5 +1,6 @@
 #include "ModuleScene.h"
 #include "Application.h"
+#include "ModuleTime.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
@@ -61,6 +62,12 @@ bool ModuleScene::Init()
 
 UpdateStatus ModuleScene::Update()
 {
+    // GameObject logic only runs while the game clock is advancing
+    if (!App || !App->time || !App->time->IsPlaying() || App->time->GetDeltaTime() <= 0.0f)
+    {
+        return UPDATE_CONTINUE;
+    }
+
     for (GameObject* go : gameObjects)
     {
         if (go) go->Update();
@@ -383,4 +390,37 @@ bool ModuleScene::LoadScene(const std::string& path)
     modified = false;
     LOG("[Scene] Opened scene %s", path.c_str());
     return true;
+}
+
+void ModuleScene::BeginPlay()
+{
+    playBackup = SerializeScene();
+    modifiedBeforePlay = modified;
+}
+
+void ModuleScene::EndPlay()
+{
+    if (playBackup.empty()) return;
+
+    const uint64_t selectedUID = selectedGameObject ? selectedGameObject->GetUID() : 0;
+
+    // GameObjects created or destroyed while playing disappear with the reload
+    DeserializeScene(playBackup);
+    playBackup.clear();
+    modified = modifiedBeforePlay;
+
+    if (selectedUID != 0) selectedGameObject = FindGameObjectByUID(selectedUID);
+}
+
+GameObject* ModuleScene::FindGameObjectByUID(uint64_t uid) const
+{
+    std::vector<GameObject*> pending(gameObjects.begin(), gameObjects.end());
+    while (!pending.empty())
+    {
+        GameObject* go = pending.back();
+        pending.pop_back();
+        if (go->GetUID() == uid) return go;
+        pending.insert(pending.end(), go->GetChildren().begin(), go->GetChildren().end());
+    }
+    return nullptr;
 }

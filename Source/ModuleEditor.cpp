@@ -4,6 +4,7 @@
 #include "ModuleCamera.h"
 #include "ModuleRender.h"
 #include "ModuleScene.h"
+#include "ModuleTime.h"
 #include "Model.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
@@ -298,6 +299,12 @@ void ModuleEditor::HandleShortcuts()
     {
         RequestSceneFileAction(SceneFileAction::NewScene);
     }
+    // Play / Stop: Ctrl + P
+    else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
+    {
+        if (App && App->time && App->time->IsPlaying()) StopPlay();
+        else StartPlay();
+    }
     // Save Scene: Ctrl + S
     else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
     {
@@ -394,6 +401,12 @@ void ModuleEditor::RequestSceneFileAction(SceneFileAction action, const std::str
 {
     if (!App || !App->scene) return;
 
+    if (action != SceneFileAction::Quit && App->time && App->time->IsPlaying())
+    {
+        LOG("[Scene] Stop the game before changing the scene");
+        return;
+    }
+
     if (App->scene->HasUnsavedChanges())
     {
         pendingSceneFileAction = action;
@@ -436,6 +449,12 @@ void ModuleEditor::SaveCurrentScene()
 {
     if (!App || !App->scene) return;
 
+    if (App->time && App->time->IsPlaying())
+    {
+        LOG("[Scene] Stop the game before saving the scene");
+        return;
+    }
+
     if (App->scene->GetCurrentScenePath().empty())
     {
         pendingSceneFileAction = SceneFileAction::None;
@@ -447,6 +466,9 @@ void ModuleEditor::SaveCurrentScene()
 
 bool ModuleEditor::RequestQuit()
 {
+    // Quitting while playing goes back to the edited scene first
+    if (App && App->time && App->time->IsPlaying()) StopPlay();
+
     if (quitConfirmed || !App || !App->scene || !App->scene->HasUnsavedChanges()) return true;
 
     RequestSceneFileAction(SceneFileAction::Quit);
@@ -578,6 +600,71 @@ void ModuleEditor::DrawSceneFileModals()
         }
         ImGui::EndPopup();
     }
+}
+
+void ModuleEditor::StartPlay()
+{
+    if (!App || !App->time || !App->scene || App->time->IsPlaying()) return;
+
+    App->scene->BeginPlay();
+    App->time->Play();
+}
+
+void ModuleEditor::StopPlay()
+{
+    if (!App || !App->time || !App->scene || !App->time->IsPlaying()) return;
+
+    App->time->Stop();
+    // Commands point to GameObjects that are about to be replaced
+    ClearHistory();
+    App->scene->EndPlay();
+}
+
+void ModuleEditor::DrawPlayToolbar()
+{
+    if (!App || !App->time) return;
+    ModuleTime* time = App->time;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 4.0f));
+    ImGui::BeginChild("PlayToolbar", ImVec2(0.0f, ImGui::GetFrameHeight() + 8.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
+
+    const bool playing = time->IsPlaying();
+    const float buttonW = 60.0f;
+    ImGui::SetCursorPosX((std::max)(6.0f, (ImGui::GetWindowWidth() - buttonW * 3.0f) * 0.5f - 120.0f));
+
+    if (ImGui::Button(playing ? "Stop" : "Play", ImVec2(buttonW, 0.0f)))
+    {
+        if (playing) StopPlay();
+        else StartPlay();
+    }
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(!playing);
+    if (ImGui::Button(time->IsPaused() ? "Resume" : "Pause", ImVec2(buttonW, 0.0f)))
+    {
+        if (time->IsPaused()) time->Resume();
+        else time->Pause();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Step", ImVec2(buttonW, 0.0f)))
+    {
+        time->Step();
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    float scale = time->GetTimeScale();
+    ImGui::SetNextItemWidth(120.0f);
+    if (ImGui::SliderFloat("Speed", &scale, ModuleTime::MinTimeScale, ModuleTime::MaxTimeScale, "%.2fx"))
+    {
+        time->SetTimeScale(scale);
+    }
+
+    ImGui::SameLine();
+    ImGui::Text("Game time: %.2f s", time->GetTime());
+
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
 }
 
 void ModuleEditor::DrawImportModelModal()
@@ -847,7 +934,7 @@ void ModuleEditor::DrawMainMenuBar()
             {
                 SaveCurrentScene();
             }
-            if (ImGui::MenuItem("Save Scene As..."))
+            if (ImGui::MenuItem("Save Scene As...", nullptr, false, !(App && App->time && App->time->IsPlaying())))
             {
                 pendingSceneFileAction = SceneFileAction::None;
                 openSaveAsPopup = true;
@@ -1027,6 +1114,8 @@ void ModuleEditor::DrawSceneWindow()
     isSceneWindowHovered = ImGui::IsWindowHovered();
     isSceneWindowFocused = ImGui::IsWindowFocused();
 
+    DrawPlayToolbar();
+
     ImVec2 viewSize = ImGui::GetContentRegionAvail();
     if (viewSize.x > 1.0f && viewSize.y > 1.0f)
     {
@@ -1044,6 +1133,13 @@ void ModuleEditor::DrawSceneWindow()
             }
             ImTextureID texID = (ImTextureID)(intptr_t)App->renderer->GetSceneTextureID();
             ImGui::Image(texID, viewSize, ImVec2(0, 1), ImVec2(1, 0));
+
+            // Coloured frame so it is clear the game is running
+            if (App->time && App->time->IsPlaying())
+            {
+                const ImU32 color = App->time->IsPaused() ? IM_COL32(230, 180, 40, 255) : IM_COL32(60, 160, 255, 255);
+                ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), color, 0.0f, 0, 3.0f);
+            }
         }
     }
 
@@ -1597,6 +1693,21 @@ void ModuleEditor::DrawConfigurationWindow()
         float currentMS = msLog.empty() ? 0.0f : msLog.back();
         snprintf(msTitle, sizeof(msTitle), "Milliseconds %.1f ms", currentMS);
         ImGui::PlotHistogram("##milliseconds", msLog.data(), static_cast<int>(msLog.size()), 0, msTitle, 0.0f, 40.0f, ImVec2(0, 80));
+    }
+
+    if (ImGui::CollapsingHeader("Time") && App && App->time)
+    {
+        const ModuleTime* time = App->time;
+        ImGui::Text("State: %s", !time->IsPlaying() ? "Editor" : (time->IsPaused() ? "Paused" : "Playing"));
+        ImGui::Text("Frame Count: %llu", static_cast<unsigned long long>(time->GetFrameCount()));
+        ImGui::Separator();
+        ImGui::Text("Game Clock");
+        ImGui::BulletText("Time: %.3f s", time->GetTime());
+        ImGui::BulletText("Delta Time: %.4f s", time->GetDeltaTime());
+        ImGui::BulletText("Time Scale: %.2fx", time->GetTimeScale());
+        ImGui::Text("Real Time Clock");
+        ImGui::BulletText("Real Time Since Startup: %.3f s", time->GetRealTimeSinceStartup());
+        ImGui::BulletText("Real Delta Time: %.4f s", time->GetRealDeltaTime());
     }
 
     if (ImGui::CollapsingHeader("Window"))

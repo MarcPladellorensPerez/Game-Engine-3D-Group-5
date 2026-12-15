@@ -56,6 +56,10 @@ public:
     void SaveCurrentScene();
     bool RequestQuit();
 
+    // Play mode
+    void StartPlay();
+    void StopPlay();
+
     bool IsSceneWindowHovered() const { return isSceneWindowHovered; }
     bool IsSceneWindowFocused() const { return isSceneWindowFocused; }
     bool IsSceneWindowOpen() const { return showSceneWindow; }
@@ -74,6 +78,7 @@ private:
     void DrawAboutWindow();
     void DrawImportModelModal();
     void DrawSceneFileModals();
+    void DrawPlayToolbar();
     void RunSceneFileAction(SceneFileAction action, const std::string& path);
 
     bool showSceneWindow = true;
