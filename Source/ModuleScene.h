@@ -27,6 +27,17 @@ public:
     void ClearScene();
     bool IsDescendantOf(const GameObject* candidate, const GameObject* potentialAncestor) const;
 
+    // Scene files are JSON with a flat list of GameObjects linked by parent UID
+    void NewScene();
+    bool SaveScene(const std::string& path);
+    bool LoadScene(const std::string& path);
+    std::string SerializeScene() const;
+    bool DeserializeScene(const std::string& json);
+
+    const std::string& GetCurrentScenePath() const { return currentScenePath; }
+    bool HasUnsavedChanges() const { return modified; }
+    void SetModified(bool value) { modified = value; }
+
     const std::vector<GameObject*>& GetGameObjects() const { return gameObjects; }
     GameObject* GetSelectedGameObject() const { return selectedGameObject; }
     void SetSelectedGameObject(GameObject* go) { selectedGameObject = go; }
@@ -34,4 +45,6 @@ public:
 private:
     std::vector<GameObject*> gameObjects;
     GameObject* selectedGameObject = nullptr;
+    std::string currentScenePath;
+    bool modified = false;
 };

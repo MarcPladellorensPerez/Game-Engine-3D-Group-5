@@ -1,6 +1,7 @@
 #include "ModuleScene.h"
 #include "Application.h"
 #include "GameObject.h"
+#include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
 #include "Model.h"
@@ -8,6 +9,42 @@
 #include "Globals.h"
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <unordered_map>
+#include <rapidjson/document.h>
+#include <rapidjson/prettywriter.h>
+#include <rapidjson/stringbuffer.h>
+
+namespace
+{
+    // Parents are written before their children so loading can link them in one pass
+    void SaveGameObject(const GameObject* go, rapidjson::Value& list, JsonAllocator& alloc)
+    {
+        rapidjson::Value obj(rapidjson::kObjectType);
+        obj.AddMember("uid", go->GetUID(), alloc);
+        obj.AddMember("parentUID", go->GetParent() ? go->GetParent()->GetUID() : 0, alloc);
+        obj.AddMember("name", rapidjson::Value(go->GetName().c_str(), alloc), alloc);
+        obj.AddMember("active", go->IsActive(), alloc);
+
+        rapidjson::Value components(rapidjson::kArrayType);
+        for (const Component* comp : go->GetComponents())
+        {
+            rapidjson::Value compObj(rapidjson::kObjectType);
+            compObj.AddMember("type", static_cast<int>(comp->GetType()), alloc);
+            compObj.AddMember("active", comp->IsActive(), alloc);
+            comp->Save(compObj, alloc);
+            components.PushBack(compObj, alloc);
+        }
+        obj.AddMember("components", components, alloc);
+        list.PushBack(obj, alloc);
+
+        for (const GameObject* child : go->GetChildren())
+        {
+            SaveGameObject(child, list, alloc);
+        }
+    }
+}
 
 ModuleScene::ModuleScene() {}
 ModuleScene::~ModuleScene() {}
@@ -143,13 +180,7 @@ GameObject* ModuleScene::CreatePrimitive(const std::string& type, GameObject* pa
     ComponentMesh* mesh = static_cast<ComponentMesh*>(go->CreateComponent(ComponentType::MESH));
     if (mesh)
     {
-        if (type == "Cube") mesh->CreateCube();
-        else if (type == "Plane" || type == "Plane / Quad") mesh->CreatePlane();
-        else if (type == "Sphere") mesh->CreateSphere();
-        else if (type == "Cylinder") mesh->CreateCylinder();
-        else if (type == "Pyramid") mesh->CreatePyramid();
-        else if (type == "Triangle") mesh->CreateTriangle();
-        mesh->meshName = type;
+        mesh->CreatePrimitive(type);
     }
 
     if (!parent)
@@ -244,4 +275,116 @@ void ModuleScene::ApplyTextureToSelected(const std::string& texturePath)
         applyTexToGO(child);
     }
     LOG("Applied texture '%s' to GameObject '%s'", texturePath.c_str(), target->GetName().c_str());
+}
+
+void ModuleScene::NewScene()
+{
+    ClearScene();
+    currentScenePath.clear();
+    modified = false;
+    LOG("[Scene] New scene");
+}
+
+std::string ModuleScene::SerializeScene() const
+{
+    rapidjson::Document doc;
+    doc.SetObject();
+    JsonAllocator& alloc = doc.GetAllocator();
+
+    rapidjson::Value list(rapidjson::kArrayType);
+    for (const GameObject* go : gameObjects)
+    {
+        SaveGameObject(go, list, alloc);
+    }
+    doc.AddMember("gameObjects", list, alloc);
+
+    rapidjson::StringBuffer buffer;
+    rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+    return buffer.GetString();
+}
+
+bool ModuleScene::DeserializeScene(const std::string& json)
+{
+    rapidjson::Document doc;
+    doc.Parse(json.c_str());
+    if (doc.HasParseError() || !doc.IsObject() || !doc.HasMember("gameObjects") || !doc["gameObjects"].IsArray())
+    {
+        LOG("[Scene] Invalid scene data");
+        return false;
+    }
+
+    ClearScene();
+
+    std::unordered_map<uint64_t, GameObject*> loaded;
+    for (const rapidjson::Value& obj : doc["gameObjects"].GetArray())
+    {
+        const char* name = (obj.HasMember("name") && obj["name"].IsString()) ? obj["name"].GetString() : "GameObject";
+        GameObject* go = new GameObject(name);
+        if (obj.HasMember("uid") && obj["uid"].IsUint64()) go->SetUID(obj["uid"].GetUint64());
+        if (obj.HasMember("active")) go->SetActive(obj["active"].GetBool());
+
+        if (obj.HasMember("components") && obj["components"].IsArray())
+        {
+            for (const rapidjson::Value& compObj : obj["components"].GetArray())
+            {
+                if (!compObj.HasMember("type") || !compObj["type"].IsInt()) continue;
+                const ComponentType type = static_cast<ComponentType>(compObj["type"].GetInt());
+
+                // The transform always exists, the rest are created on demand
+                Component* comp = (type == ComponentType::TRANSFORM) ? go->GetTransform() : go->CreateComponent(type);
+                if (!comp) continue;
+                if (compObj.HasMember("active")) comp->SetActive(compObj["active"].GetBool());
+                comp->Load(compObj);
+            }
+        }
+
+        GameObject* parent = nullptr;
+        if (obj.HasMember("parentUID") && obj["parentUID"].IsUint64())
+        {
+            auto it = loaded.find(obj["parentUID"].GetUint64());
+            if (it != loaded.end()) parent = it->second;
+        }
+        AddGameObject(go, parent);
+        loaded[go->GetUID()] = go;
+    }
+
+    LOG("[Scene] Loaded %zu GameObjects", loaded.size());
+    return true;
+}
+
+bool ModuleScene::SaveScene(const std::string& path)
+{
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    std::ofstream file(path, std::ios::trunc);
+    if (!file.is_open())
+    {
+        LOG("[Scene] Could not write scene file %s", path.c_str());
+        return false;
+    }
+    file << SerializeScene();
+
+    currentScenePath = path;
+    modified = false;
+    LOG("[Scene] Saved scene %s", path.c_str());
+    return true;
+}
+
+bool ModuleScene::LoadScene(const std::string& path)
+{
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        LOG("[Scene] Could not open scene file %s", path.c_str());
+        return false;
+    }
+    std::stringstream content;
+    content << file.rdbuf();
+
+    if (!DeserializeScene(content.str())) return false;
+
+    currentScenePath = path;
+    modified = false;
+    LOG("[Scene] Opened scene %s", path.c_str());
+    return true;
 }

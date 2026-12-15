@@ -369,7 +369,8 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
             if (pathStr.ends_with(".meta")) continue;
 
             AssetType type = DetectAssetType(pathStr);
-            if (type == AssetType::UNKNOWN) continue;
+            // Scenes are read directly from assets, they do not need a .meta or Library files
+            if (type == AssetType::UNKNOWN || type == AssetType::SCENE) continue;
 
             AssetMetadata meta;
             CreateOrLoadMeta(pathStr, meta);
