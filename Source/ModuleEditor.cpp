@@ -1619,7 +1619,6 @@ void ModuleEditor::DrawAboutWindow()
     ImGui::BulletText("DevIL (Developer's Image Library)");
     ImGui::BulletText("Assimp (Open Asset Import Library)");
     ImGui::BulletText("GLM (OpenGL Mathematics)");
-    ImGui::BulletText("stb_image");
     ImGui::Separator();
 
     ImGui::Text("Licencia:");

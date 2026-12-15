@@ -91,3 +91,8 @@ imgui.ini
 
 # Archives
 *.zip
+
+# ==========================================
+# Engine Library (se regenera desde assets y .meta)
+# ==========================================
+Library/

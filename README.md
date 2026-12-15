@@ -6,7 +6,7 @@
 
 ---
 
-## 👥 Integrantes del Grupo 5
+## Integrantes del Grupo 5
 
 * **Marc Pladellorens Pérez**
   * GitHub: [@MarcPladellorensPerez](https://github.com/MarcPladellorensPerez)
@@ -20,7 +20,7 @@
 
 ---
 
-## 🚀 Instalación y Puesta en Marcha
+## Instalación y Puesta en Marcha
 
 El repositorio está preparado para configurarse y compilarse automáticamente en cualquier ordenador con Windows:
 
@@ -36,7 +36,7 @@ El repositorio está preparado para configurarse y compilarse automáticamente e
 
 ---
 
-## 🎮 Controles y Uso del Motor
+## Controles y Uso del Motor
 
 ### 1. Navegación de Cámara (Estilo Unity)
 * **Clic derecho (RMB) + WASD:** Movimiento libre en primera persona (modo vuelo).
@@ -93,13 +93,12 @@ El repositorio está preparado para configurarse y compilarse automáticamente e
 
 ---
 
-## ⭐ Funcionalidades Extra (Bonus)
+## Funcionalidades Extra (Bonus)
 
 * **Script de automatización `pou.bat`:** Inicialización desatendida del entorno de desarrollo (instalación automática de `vcpkg`, resolución de dependencias, generación de proyectos de Visual Studio y fijación del proyecto de inicio).
 * **Menú de primitivas procedimentales:** Generación desde código de 6 geometrías básicas (Cubo, Plano, Esfera, Cilindro, Pirámide y Triángulo) calculando posiciones, normales y coordenadas UV.
 * **Doble modo de visualización de normales:** Posibilidad de activar de forma independiente normales por vértice (en cian) y normales por cara (en amarillo) para inspección de mallas.
 * **Monitoreo de memoria del proceso:** Medición en tiempo real del uso de memoria RAM privada del ejecutable mediante la API nativa de Windows (`psapi.h`).
-* **Soporte de doble backend para imágenes:** Carga principal mediante DevIL (con soporte para DDS, PNG, JPG, TGA) y capa de compatibilidad fallback con `stb_image`.
 * **Sistema de Deshacer / Rehacer (Undo / Redo):** Historial con Command Pattern en `EditorCommand.h` gestionado por `ModuleEditor`, con atajos `Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z` e integración en el menú `Edit`.
 * **Portapapeles y Duplicación Profunda:** Método `GameObject::Clone()` para clonar en profundidad la jerarquía completa (mallas, buffers GPU, componentes e hijos) con atajos `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+D` y menú contextual.
 * **Eliminación Segura y Diferida:** Borrado diferido de GameObjects al final del frame para evitar accesos inválidos de memoria durante la iteración del render, reversible con `Ctrl+Z`.
@@ -111,7 +110,7 @@ El repositorio está preparado para configurarse y compilarse automáticamente e
 
 ---
 
-## 📝 Comentarios Técnicos para el Profesor
+## Comentarios Técnicos para el Profesor
 
 * **Arquitectura de GameObjects y Componentes:**
   Siguiendo las directrices explicadas en clase, la clase `GameObject` gestiona sus componentes desacoplados mediante un enumerado de tipos (`ComponentType`). `GetComponent<T>()` utiliza `dynamic_cast` internamente para la resolución de tipo. Los accesos frecuentes a los componentes base (`transform`, `mesh`, `texture`) se realizan directamente mediante punteros tipados en la clase `GameObject`, evitando el cast en el camino caliente del render.
@@ -122,6 +121,6 @@ El repositorio está preparado para configurarse y compilarse automáticamente e
 
 ---
 
-## 📄 Licencia
+## Licencia
 
 Este proyecto está bajo la **Licencia MIT**. Consulta el archivo `LICENSE` para más información.

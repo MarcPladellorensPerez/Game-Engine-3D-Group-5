@@ -5,8 +5,6 @@
 #include <glad/glad.h>
 #include <IL/il.h>
 #include <IL/ilu.h>
-#include <stb_image.h>
-#include <iostream>
 #include <filesystem>
 
 static bool devILInitialized = false;
@@ -180,7 +178,6 @@ bool ComponentTexture::LoadTexture(const std::string& filepath)
         ilConvertImage(IL_RGBA, IL_UNSIGNED_BYTE);
         int w = ilGetInteger(IL_IMAGE_WIDTH);
         int h = ilGetInteger(IL_IMAGE_HEIGHT);
-        int comp = 4;
         unsigned char* data = ilGetData();
 
         glGenTextures(1, &textureID);
@@ -198,47 +195,15 @@ bool ComponentTexture::LoadTexture(const std::string& filepath)
 
         width = w;
         height = h;
-        channels = 4; // stbi_load was called with req_comp=4, output is always RGBA
+        channels = 4;
         path = finalPath;
         ownsTexture = true;
 
         LOG("[DevIL] Loaded texture successfully: %s (%dx%d, %d channels)", finalPath.c_str(), width, height, channels);
         return true;
     }
-    else
-    {
-        ilDeleteImages(1, &imgId);
-    }
 
-    // Fallback to stb_image
-    stbi_set_flip_vertically_on_load(false);
-    int w = 0, h = 0, comp = 0;
-    unsigned char* data = stbi_load(finalPath.c_str(), &w, &h, &comp, 4);
-    if (data)
-    {
-        glGenTextures(1, &textureID);
-        glBindTexture(GL_TEXTURE_2D, textureID);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glBindTexture(GL_TEXTURE_2D, 0);
-
-        stbi_image_free(data);
-
-        width = w;
-        height = h;
-        channels = 4; // stbi_load was called with req_comp=4, output is always RGBA
-        path = finalPath;
-        ownsTexture = true;
-
-        LOG("[STB] Loaded texture: %s (%dx%d)", finalPath.c_str(), width, height);
-        return true;
-    }
-
+    ilDeleteImages(1, &imgId);
     LOG("ERROR::TEXTURE: Failed to load texture at %s", filepath.c_str());
     return false;
 }

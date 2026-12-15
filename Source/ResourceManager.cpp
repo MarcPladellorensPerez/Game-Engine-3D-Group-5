@@ -1,4 +1,3 @@
-#include <stb_image.h>
 #include "Metadata.h"
 #include "ResourceManager.h"
 #include "CustomFormat.h"
@@ -132,7 +131,7 @@ bool ResourceTexture::Load()
         }
     }
 
-    // Fallback: try loading with DevIL / stb_image directly
+    // Fallback: load the source image directly with DevIL
     std::string fallbackPath = (!assetsPath.empty() && fs::exists(assetsPath)) ? assetsPath : libraryPath;
     if (!fallbackPath.empty() && fs::exists(fallbackPath))
     {
@@ -165,34 +164,7 @@ bool ResourceTexture::Load()
                 fallbackPath.c_str(), textureID, width, height);
             return true;
         }
-        else
-        {
-            ilDeleteImages(1, &imgId);
-            int w = 0, h = 0, comp = 0;
-            unsigned char* stbData = stbi_load(fallbackPath.c_str(), &w, &h, &comp, 4);
-            if (stbData)
-            {
-                width = w;
-                height = h;
-                channels = 4;
-                glGenTextures(1, &textureID);
-                glBindTexture(GL_TEXTURE_2D, textureID);
-                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, stbData);
-                glGenerateMipmap(GL_TEXTURE_2D);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glBindTexture(GL_TEXTURE_2D, 0);
-
-                stbi_image_free(stbData);
-                isLoaded = true;
-                LOG("[ResourceManager] Loaded fallback texture '%s' via stb (ID: %u, %dx%d)",
-                    fallbackPath.c_str(), textureID, width, height);
-                return true;
-            }
-        }
+        ilDeleteImages(1, &imgId);
     }
 
     LOG("[ResourceManager] Failed to load ResourceTexture: %s", libraryPath.c_str());

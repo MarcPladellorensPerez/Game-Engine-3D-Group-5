@@ -8,7 +8,6 @@
 #include <vector>
 
 class Shader;
-class Model;
 
 class ModuleRender : public Module
 {

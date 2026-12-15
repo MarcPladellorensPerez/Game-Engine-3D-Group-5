@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 #include <glm/glm.hpp>
-#include "Mesh.h"
+#include "Vertex.h"
 
 struct CustomModelNode {
     std::string name;

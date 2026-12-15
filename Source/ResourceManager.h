@@ -4,7 +4,7 @@
 #include <memory>
 #include <vector>
 #include <glm/glm.hpp>
-#include "Mesh.h"
+#include "Vertex.h"
 
 enum class ResourceType {
     UNKNOWN = 0,

@@ -22,7 +22,6 @@ find_package(OpenEXR CONFIG QUIET)
 find_library(JASPER_LIBRARY NAMES jasper jasperd)
 find_library(LCMS2_LIBRARY NAMES lcms2 lcms2d)
 find_package(RapidJSON CONFIG QUIET)
-find_path(STB_INCLUDE_DIR stb_image.h REQUIRED)
 
 file(GLOB_RECURSE SOURCES "Source/*.cpp")
 file(GLOB_RECURSE HEADERS "Source/*.h")
@@ -34,7 +33,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_include_directories(${PROJECT_NAME} PRIVATE Source ${STB_INCLUDE_DIR})
+target_include_directories(${PROJECT_NAME} PRIVATE Source)
 if (DEFINED IL_INCLUDE_DIR)
     target_include_directories(${PROJECT_NAME} PRIVATE ${IL_INCLUDE_DIR})
 endif()

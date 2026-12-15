@@ -10,7 +10,6 @@
 #include <rapidjson/stringbuffer.h>
 #include <IL/il.h>
 #include <IL/ilu.h>
-#include <stb_image.h>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -36,7 +35,7 @@ static uint64_t GetFileTimestamp(const std::string& path)
     std::error_code ec;
     auto ftime = fs::last_write_time(path, ec);
     if (ec) return 0;
-    auto s_time = std::chrono::file_clock::to_sys(ftime);
+    auto s_time = std::chrono::clock_cast<std::chrono::system_clock>(ftime);
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(s_time.time_since_epoch()).count();
     return static_cast<uint64_t>(secs > 0 ? secs : 0);
 }
@@ -305,41 +304,10 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
             {
                 meta.generatedFiles.push_back(outTexFile);
                 saved = true;
-                LOG("[MetaManager] Imported texture '%s' to '%s' (DevIL)", assetPath.c_str(), outTexFile.c_str());
-            }
-            ilDeleteImages(1, &imgId);
-        }
-        else
-        {
-            ilDeleteImages(1, &imgId);
-            // Fallback to stb_image
-            stbi_set_flip_vertically_on_load(meta.texOptions.flipY);
-            int w = 0, h = 0, comp = 0;
-            unsigned char* stbData = stbi_load(assetPath.c_str(), &w, &h, &comp, 4);
-            if (stbData)
-            {
-                if (meta.texOptions.flipX)
-                {
-                    for (int y = 0; y < h; ++y)
-                    {
-                        for (int x = 0; x < w / 2; ++x)
-                        {
-                            for (int c = 0; c < 4; ++c)
-                            {
-                                std::swap(stbData[(y * w + x) * 4 + c], stbData[(y * w + (w - 1 - x)) * 4 + c]);
-                            }
-                        }
-                    }
-                }
-                if (CustomFormat::SaveTexture(outTexFile, w, h, 4, stbData))
-                {
-                    meta.generatedFiles.push_back(outTexFile);
-                    saved = true;
-                    LOG("[MetaManager] Imported texture '%s' to '%s' (stb)", assetPath.c_str(), outTexFile.c_str());
-                }
-                stbi_image_free(stbData);
+                LOG("[MetaManager] Imported texture '%s' to '%s'", assetPath.c_str(), outTexFile.c_str());
             }
         }
+        ilDeleteImages(1, &imgId);
 
         if (!saved)
         {

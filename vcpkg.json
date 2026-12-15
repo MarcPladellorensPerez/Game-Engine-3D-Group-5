@@ -12,7 +12,6 @@
     "assimp",
     "devil",
     "glm",
-    "stb",
     "rapidjson"
   ]
 }

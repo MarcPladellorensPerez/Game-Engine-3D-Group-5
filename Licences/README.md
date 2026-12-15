@@ -10,6 +10,5 @@ Este documento y directorio contienen las licencias y avisos legales de las bibl
 | **Assimp** | Open Asset Import Library | BSD 3-Clause License | [`Assimp.txt`](./Assimp.txt) |
 | **DevIL** | Developer's Image Library (OpenIL) | GNU LGPL v2.1 | [`DevIL.txt`](./DevIL.txt) |
 | **GLM** | OpenGL Mathematics | Happy Bunny / MIT License | [`GLM.txt`](./GLM.txt) |
-| **stb_image** | Public Domain Image Loader by Sean Barrett | MIT / Public Domain | [`stb_image.txt`](./stb_image.txt) |
 
 Para consultar los términos y condiciones completos de cada biblioteca, revise el archivo de texto correspondiente en este directorio.
