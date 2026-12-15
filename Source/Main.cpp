@@ -34,7 +34,11 @@ int main(int argc, char* argv[])
             }
             if (e.type == SDL_EVENT_QUIT)
             {
-                running = false;
+                // The editor may ask to save the scene first
+                if (!App || !App->editor || App->editor->RequestQuit())
+                {
+                    running = false;
+                }
             }
             else if (e.type == SDL_EVENT_DROP_FILE)
             {

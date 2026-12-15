@@ -104,6 +104,7 @@ UpdateStatus ModuleEditor::Update()
     if (showAboutWindow) DrawAboutWindow();
 
     DrawImportModelModal();
+    DrawSceneFileModals();
 
     ProcessPendingActions();
 
@@ -185,6 +186,7 @@ void ModuleEditor::ExecuteCommand(EditorCommand* cmd, bool execute)
 
     redoStack.clear();
     undoStack.push_back(std::unique_ptr<EditorCommand>(cmd));
+    if (App && App->scene) App->scene->SetModified(true);
 
     if (undoStack.size() > maxHistorySize)
     {
@@ -203,6 +205,7 @@ bool ModuleEditor::Undo()
 
     cmd->Undo();
     LOG("[Undo] %s", cmd->GetName().c_str());
+    if (App && App->scene) App->scene->SetModified(true);
 
     redoStack.push_back(std::move(cmd));
     return true;
@@ -217,6 +220,7 @@ bool ModuleEditor::Redo()
 
     cmd->Redo();
     LOG("[Redo] %s", cmd->GetName().c_str());
+    if (App && App->scene) App->scene->SetModified(true);
 
     undoStack.push_back(std::move(cmd));
     return true;
@@ -289,10 +293,15 @@ void ModuleEditor::HandleShortcuts()
     {
         CutSelectedGameObject();
     }
-    // New / Clear Scene: Ctrl + N
+    // New Scene: Ctrl + N
     else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_N, false))
     {
-        ClearScene();
+        RequestSceneFileAction(SceneFileAction::NewScene);
+    }
+    // Save Scene: Ctrl + S
+    else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
+    {
+        SaveCurrentScene();
     }
     // Delete: Delete key
     else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
@@ -379,6 +388,196 @@ void ModuleEditor::ClearScene()
     ExecuteCommand(new ReplaceSceneCommand(oldObjects, nullptr), false);
     App->scene->SetSelectedGameObject(nullptr);
     LOG("[Scene] Cleared scene");
+}
+
+void ModuleEditor::RequestSceneFileAction(SceneFileAction action, const std::string& path)
+{
+    if (!App || !App->scene) return;
+
+    if (App->scene->HasUnsavedChanges())
+    {
+        pendingSceneFileAction = action;
+        pendingScenePath = path;
+        openUnsavedChangesPopup = true;
+        return;
+    }
+    RunSceneFileAction(action, path);
+}
+
+void ModuleEditor::RunSceneFileAction(SceneFileAction action, const std::string& path)
+{
+    if (!App || !App->scene) return;
+
+    switch (action)
+    {
+    case SceneFileAction::NewScene:
+        // Commands keep pointers to the old GameObjects, so the history goes first
+        ClearHistory();
+        App->scene->NewScene();
+        break;
+    case SceneFileAction::OpenScene:
+        ClearHistory();
+        App->scene->LoadScene(path);
+        break;
+    case SceneFileAction::Quit:
+    {
+        quitConfirmed = true;
+        SDL_Event quitEvent;
+        quitEvent.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quitEvent);
+        break;
+    }
+    case SceneFileAction::None:
+        break;
+    }
+}
+
+void ModuleEditor::SaveCurrentScene()
+{
+    if (!App || !App->scene) return;
+
+    if (App->scene->GetCurrentScenePath().empty())
+    {
+        pendingSceneFileAction = SceneFileAction::None;
+        openSaveAsPopup = true;
+        return;
+    }
+    App->scene->SaveScene(App->scene->GetCurrentScenePath());
+}
+
+bool ModuleEditor::RequestQuit()
+{
+    if (quitConfirmed || !App || !App->scene || !App->scene->HasUnsavedChanges()) return true;
+
+    RequestSceneFileAction(SceneFileAction::Quit);
+    return false;
+}
+
+void ModuleEditor::DrawSceneFileModals()
+{
+    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    const std::string scenesDir = "assets/Scenes";
+
+    if (openUnsavedChangesPopup)
+    {
+        ImGui::OpenPopup("Unsaved Changes##Scene");
+        openUnsavedChangesPopup = false;
+    }
+    if (openSaveAsPopup)
+    {
+        ImGui::OpenPopup("Save Scene As##Scene");
+        openSaveAsPopup = false;
+    }
+    if (openOpenScenePopup)
+    {
+        ImGui::OpenPopup("Open Scene##Scene");
+        openOpenScenePopup = false;
+    }
+
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Unsaved Changes##Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text("The current scene has unsaved changes.");
+        ImGui::Text("Do you want to save them before continuing?");
+        ImGui::Spacing();
+
+        if (ImGui::Button("Save", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            if (App->scene->GetCurrentScenePath().empty())
+            {
+                // The pending action runs once the scene has a name
+                openSaveAsPopup = true;
+            }
+            else if (App->scene->SaveScene(App->scene->GetCurrentScenePath()))
+            {
+                RunSceneFileAction(pendingSceneFileAction, pendingScenePath);
+                pendingSceneFileAction = SceneFileAction::None;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Don't Save", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            RunSceneFileAction(pendingSceneFileAction, pendingScenePath);
+            pendingSceneFileAction = SceneFileAction::None;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            pendingSceneFileAction = SceneFileAction::None;
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Save Scene As##Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text("Scenes are saved in %s/", scenesDir.c_str());
+        ImGui::InputText("Name", saveAsName, sizeof(saveAsName));
+        const std::string targetPath = scenesDir + "/" + saveAsName + ".scene";
+        const bool validName = saveAsName[0] != '\0';
+        if (validName && std::filesystem::exists(targetPath))
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f), "A scene with this name already exists and will be overwritten");
+        }
+
+        ImGui::BeginDisabled(!validName);
+        if (ImGui::Button("Save", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            if (App->scene->SaveScene(targetPath))
+            {
+                RunSceneFileAction(pendingSceneFileAction, pendingScenePath);
+            }
+            pendingSceneFileAction = SceneFileAction::None;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            pendingSceneFileAction = SceneFileAction::None;
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Open Scene##Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        std::vector<std::string> scenes;
+        if (std::filesystem::exists(scenesDir))
+        {
+            for (const auto& entry : std::filesystem::directory_iterator(scenesDir))
+            {
+                if (entry.is_regular_file() && entry.path().extension() == ".scene")
+                {
+                    scenes.push_back(entry.path().generic_string());
+                }
+            }
+        }
+
+        if (scenes.empty())
+        {
+            ImGui::TextDisabled("No scenes found in %s/", scenesDir.c_str());
+        }
+        for (const std::string& scene : scenes)
+        {
+            if (ImGui::Selectable(std::filesystem::path(scene).stem().string().c_str(), false, 0, ImVec2(260, 0)))
+            {
+                ImGui::CloseCurrentPopup();
+                RequestSceneFileAction(SceneFileAction::OpenScene, scene);
+            }
+        }
+
+        ImGui::Spacing();
+        if (ImGui::Button("Cancel", ImVec2(100, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
 }
 
 void ModuleEditor::DrawImportModelModal()
@@ -636,9 +835,22 @@ void ModuleEditor::DrawMainMenuBar()
     {
         if (ImGui::BeginMenu("File"))
         {
-            if (ImGui::MenuItem("New / Clear Scene", "Ctrl+N"))
+            if (ImGui::MenuItem("New Scene", "Ctrl+N"))
             {
-                ClearScene();
+                RequestSceneFileAction(SceneFileAction::NewScene);
+            }
+            if (ImGui::MenuItem("Open Scene..."))
+            {
+                openOpenScenePopup = true;
+            }
+            if (ImGui::MenuItem("Save Scene", "Ctrl+S"))
+            {
+                SaveCurrentScene();
+            }
+            if (ImGui::MenuItem("Save Scene As..."))
+            {
+                pendingSceneFileAction = SceneFileAction::None;
+                openSaveAsPopup = true;
             }
             ImGui::Separator();
             if (ImGui::BeginMenu("Load 3D Model"))
@@ -857,6 +1069,11 @@ void ModuleEditor::DrawHierarchyWindow()
 
     if (App && App->scene)
     {
+        const std::string& scenePath = App->scene->GetCurrentScenePath();
+        const std::string sceneName = scenePath.empty() ? "Untitled" : std::filesystem::path(scenePath).stem().string();
+        ImGui::TextDisabled("Scene: %s%s", sceneName.c_str(), App->scene->HasUnsavedChanges() ? " *" : "");
+        ImGui::Separator();
+
         const auto& gos = App->scene->GetGameObjects();
         for (GameObject* go : gos)
         {

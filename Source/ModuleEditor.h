@@ -50,6 +50,12 @@ public:
     void ClearScene();
     void ResetWindowLayout();
 
+    // Scene files. Actions that would discard unsaved changes ask first
+    enum class SceneFileAction { None, NewScene, OpenScene, Quit };
+    void RequestSceneFileAction(SceneFileAction action, const std::string& path = "");
+    void SaveCurrentScene();
+    bool RequestQuit();
+
     bool IsSceneWindowHovered() const { return isSceneWindowHovered; }
     bool IsSceneWindowFocused() const { return isSceneWindowFocused; }
     bool IsSceneWindowOpen() const { return showSceneWindow; }
@@ -67,6 +73,8 @@ private:
     void DrawResourcesWindow();
     void DrawAboutWindow();
     void DrawImportModelModal();
+    void DrawSceneFileModals();
+    void RunSceneFileAction(SceneFileAction action, const std::string& path);
 
     bool showSceneWindow = true;
     bool isSceneWindowHovered = false;
@@ -86,6 +94,15 @@ private:
     // Drag & Drop Modal state
     std::string pendingDroppedModelPath = "";
     bool showImportModelModal = false;
+
+    // Scene file popups
+    SceneFileAction pendingSceneFileAction = SceneFileAction::None;
+    std::string pendingScenePath;
+    bool openUnsavedChangesPopup = false;
+    bool openSaveAsPopup = false;
+    bool openOpenScenePopup = false;
+    bool quitConfirmed = false;
+    char saveAsName[128] = "NewScene";
 
     // Hierarchy & Inspector
     void DrawGameObjectNode(GameObject* go);
