@@ -99,6 +99,7 @@ UpdateStatus ModuleEditor::Update()
     if (showSceneWindow) DrawSceneWindow();
     if (showConfigWindow) DrawConfigurationWindow();
     if (showConsoleWindow) DrawConsoleWindow();
+    if (showAssetsWindow) DrawAssetsWindow();
     if (showHierarchyWindow) DrawHierarchyWindow();
     if (showInspectorWindow) DrawInspectorWindow();
     if (showResourcesWindow) DrawResourcesWindow();
@@ -106,6 +107,7 @@ UpdateStatus ModuleEditor::Update()
 
     DrawImportModelModal();
     DrawSceneFileModals();
+    DrawDeleteAssetModal();
 
     ProcessPendingActions();
 
@@ -310,10 +312,18 @@ void ModuleEditor::HandleShortcuts()
     {
         SaveCurrentScene();
     }
-    // Delete: Delete key
+    // Delete: Delete key (asset if the Assets window has focus, GameObject otherwise)
     else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
     {
-        DeleteSelectedGameObject();
+        if (isAssetsWindowFocused && !selectedAssetPath.empty())
+        {
+            pendingDeleteAssetPath = selectedAssetPath;
+            openDeleteAssetPopup = true;
+        }
+        else
+        {
+            DeleteSelectedGameObject();
+        }
     }
     // Reset Window Layout: Ctrl + Shift + R
     else if (ctrl && shift && ImGui::IsKeyPressed(ImGuiKey_R, false))
@@ -551,6 +561,7 @@ void ModuleEditor::DrawSceneFileModals()
             ImGui::CloseCurrentPopup();
             if (App->scene->SaveScene(targetPath))
             {
+                assetsDirty = true;
                 RunSceneFileAction(pendingSceneFileAction, pendingScenePath);
             }
             pendingSceneFileAction = SceneFileAction::None;
@@ -1030,6 +1041,7 @@ void ModuleEditor::DrawMainMenuBar()
             ImGui::MenuItem("Console", NULL, &showConsoleWindow);
             ImGui::MenuItem("Hierarchy", NULL, &showHierarchyWindow);
             ImGui::MenuItem("Inspector", NULL, &showInspectorWindow);
+            ImGui::MenuItem("Assets", NULL, &showAssetsWindow);
             ImGui::MenuItem("Resources & References", NULL, &showResourcesWindow);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Window Layout", "Ctrl+Shift+R"))
@@ -1074,10 +1086,10 @@ static void GetEditorLayout(float& leftW, float& rightW, float& topH, float& pos
     leftW = (displayW >= 1400.0f) ? 230.0f : ((displayW >= 1000.0f) ? 210.0f : (std::max)(170.0f, displayW * 0.18f));
     rightW = (displayW >= 1400.0f) ? 310.0f : ((displayW >= 1000.0f) ? 280.0f : (std::max)(200.0f, displayW * 0.24f));
 
-    // Console spans the full width at the bottom
-    consoleH = std::clamp(displayH * 0.25f, 140.0f, 190.0f);
-    consoleX = 0.0f;
-    consoleW = displayW;
+    // Bottom area: Assets window on the left, console on the right
+    consoleH = std::clamp(displayH * 0.25f, 160.0f, 220.0f);
+    consoleX = (std::max)(300.0f, displayW * 0.55f);
+    consoleW = displayW - consoleX;
 
     // Left panels (Hierarchy + Configuration) fill height above the console
     float usableH = displayH - menuH - consoleH;
@@ -1133,6 +1145,19 @@ void ModuleEditor::DrawSceneWindow()
             }
             ImTextureID texID = (ImTextureID)(intptr_t)App->renderer->GetSceneTextureID();
             ImGui::Image(texID, viewSize, ImVec2(0, 1), ImVec2(1, 0));
+
+            // Assets dragged from the Assets window
+            if (ImGui::BeginDragDropTarget())
+            {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH"))
+                {
+                    const std::string path = static_cast<const char*>(payload->Data);
+                    const AssetType type = MetaManager::DetectAssetType(path);
+                    if (type == AssetType::TEXTURE) App->scene->ApplyTextureToSelected(path);
+                    else OpenAsset(path, type);
+                }
+                ImGui::EndDragDropTarget();
+            }
 
             // Coloured frame so it is clear the game is running
             if (App->time && App->time->IsPlaying())
@@ -1547,6 +1572,10 @@ void ModuleEditor::DrawInspectorWindow()
             }
             ImGui::EndPopup();
         }
+    }
+    else if (!selectedAssetPath.empty())
+    {
+        DrawAssetInspector();
     }
     else
     {
@@ -2116,3 +2145,310 @@ void ModuleEditor::DrawResourcesWindow()
     ImGui::End();
 }
 
+void ModuleEditor::DrawAssetsWindow()
+{
+    float leftW, rightW, topH, posY, bottomH, consoleX, consoleW, consoleH, menuH, margin, displayW, displayH;
+    GetEditorLayout(leftW, rightW, topH, posY, bottomH, consoleX, consoleW, consoleH, menuH, margin, displayW, displayH);
+
+    ImGuiCond cond = needResetLayout ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+    ImGui::SetNextWindowPos(ImVec2(0.0f, displayH - consoleH), cond);
+    ImGui::SetNextWindowSize(ImVec2(consoleX, consoleH), cond);
+    ImGui::SetNextWindowCollapsed(false, cond);
+
+    if (!ImGui::Begin("Assets", &showAssetsWindow))
+    {
+        isAssetsWindowFocused = false;
+        ImGui::End();
+        return;
+    }
+    isAssetsWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+
+    if (!std::filesystem::is_directory(currentAssetsFolder))
+    {
+        currentAssetsFolder = "assets";
+        assetsDirty = true;
+    }
+    if (assetsDirty) RefreshAssetEntries();
+
+    if (ImGui::Button("Refresh")) assetsDirty = true;
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", currentAssetsFolder.c_str());
+
+    // Left: folder tree
+    const float treeW = (std::max)(120.0f, ImGui::GetContentRegionAvail().x * 0.25f);
+    ImGui::BeginChild("AssetFolders", ImVec2(treeW, 0.0f), ImGuiChildFlags_Borders);
+    DrawAssetFolderNode("assets");
+    ImGui::EndChild();
+
+    ImGui::SameLine();
+
+    // Right: contents of the open folder
+    ImGui::BeginChild("AssetFiles", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+    if (currentAssetsFolder != "assets")
+    {
+        if (ImGui::Selectable("[..]", false, ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(0))
+        {
+            currentAssetsFolder = std::filesystem::path(currentAssetsFolder).parent_path().generic_string();
+            assetsDirty = true;
+        }
+    }
+
+    std::string folderToOpen;
+    for (const AssetEntry& entry : assetEntries)
+    {
+        const char* tag = "[FILE]";
+        if (entry.isDirectory) tag = "[DIR]";
+        else if (entry.type == AssetType::MODEL) tag = "[MODEL]";
+        else if (entry.type == AssetType::TEXTURE) tag = "[TEX]";
+        else if (entry.type == AssetType::SCENE) tag = "[SCENE]";
+
+        const std::string label = std::string(tag) + " " + entry.name + "##" + entry.path;
+        if (ImGui::Selectable(label.c_str(), entry.path == selectedAssetPath, ImGuiSelectableFlags_AllowDoubleClick))
+        {
+            if (ImGui::IsMouseDoubleClicked(0))
+            {
+                if (entry.isDirectory) folderToOpen = entry.path;
+                else OpenAsset(entry.path, entry.type);
+            }
+            else
+            {
+                SelectAsset(entry.path);
+            }
+        }
+
+        if (!entry.isDirectory && ImGui::BeginDragDropSource())
+        {
+            ImGui::SetDragDropPayload("ASSET_PATH", entry.path.c_str(), entry.path.size() + 1);
+            ImGui::Text("%s", entry.name.c_str());
+            ImGui::EndDragDropSource();
+        }
+
+        if (!entry.isDirectory && ImGui::BeginPopupContextItem())
+        {
+            SelectAsset(entry.path);
+            if (ImGui::MenuItem("Open")) OpenAsset(entry.path, entry.type);
+            if (ImGui::MenuItem("Delete", "Delete"))
+            {
+                pendingDeleteAssetPath = entry.path;
+                openDeleteAssetPopup = true;
+            }
+            ImGui::EndPopup();
+        }
+    }
+
+    if (assetEntries.empty())
+    {
+        ImGui::TextDisabled("Empty folder");
+    }
+    ImGui::EndChild();
+
+    if (!folderToOpen.empty())
+    {
+        currentAssetsFolder = folderToOpen;
+        assetsDirty = true;
+    }
+
+    ImGui::End();
+}
+
+void ModuleEditor::DrawAssetFolderNode(const std::string& folder)
+{
+    const auto it = assetSubfolders.find(folder);
+    const bool hasChildren = it != assetSubfolders.end() && !it->second.empty();
+
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+    if (folder == "assets") flags |= ImGuiTreeNodeFlags_DefaultOpen;
+    if (folder == currentAssetsFolder) flags |= ImGuiTreeNodeFlags_Selected;
+    if (!hasChildren) flags |= ImGuiTreeNodeFlags_Leaf;
+
+    const bool open = ImGui::TreeNodeEx(folder.c_str(), flags, "%s", std::filesystem::path(folder).filename().string().c_str());
+    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() && folder != currentAssetsFolder)
+    {
+        currentAssetsFolder = folder;
+        assetsDirty = true;
+    }
+
+    if (open)
+    {
+        if (hasChildren)
+        {
+            for (const std::string& child : it->second)
+            {
+                DrawAssetFolderNode(child);
+            }
+        }
+        ImGui::TreePop();
+    }
+}
+
+void ModuleEditor::RefreshAssetEntries()
+{
+    namespace fs = std::filesystem;
+    assetsDirty = false;
+    assetEntries.clear();
+    assetSubfolders.clear();
+
+    if (!fs::is_directory("assets")) return;
+
+    std::error_code ec;
+    for (const auto& entry : fs::recursive_directory_iterator("assets", ec))
+    {
+        if (entry.is_directory())
+        {
+            assetSubfolders[entry.path().parent_path().generic_string()].push_back(entry.path().generic_string());
+        }
+    }
+    for (auto& [folder, children] : assetSubfolders)
+    {
+        std::sort(children.begin(), children.end());
+    }
+
+    for (const auto& entry : fs::directory_iterator(currentAssetsFolder, ec))
+    {
+        const std::string path = entry.path().generic_string();
+        if (!entry.is_directory() && entry.path().extension() == ".meta") continue;
+
+        AssetEntry asset;
+        asset.path = path;
+        asset.name = entry.path().filename().string();
+        asset.isDirectory = entry.is_directory();
+        asset.type = asset.isDirectory ? AssetType::UNKNOWN : MetaManager::DetectAssetType(path);
+        assetEntries.push_back(std::move(asset));
+    }
+
+    // Folders first, then files by name
+    std::sort(assetEntries.begin(), assetEntries.end(), [](const AssetEntry& a, const AssetEntry& b) {
+        if (a.isDirectory != b.isDirectory) return a.isDirectory;
+        return a.name < b.name;
+    });
+
+    if (!selectedAssetPath.empty() && !fs::exists(selectedAssetPath))
+    {
+        SelectAsset("");
+    }
+}
+
+void ModuleEditor::SelectAsset(const std::string& path)
+{
+    selectedAssetPath = path;
+    selectedAssetMeta.reset();
+
+    if (path.empty()) return;
+
+    // The inspector shows the asset while no GameObject is selected
+    if (App && App->scene) App->scene->SetSelectedGameObject(nullptr);
+
+    auto meta = std::make_unique<AssetMetadata>();
+    if (meta->LoadFromFile(MetaManager::GetMetaPath(path)))
+    {
+        selectedAssetMeta = std::move(meta);
+    }
+}
+
+void ModuleEditor::OpenAsset(const std::string& path, AssetType type)
+{
+    if (!App || !App->scene) return;
+
+    switch (type)
+    {
+    case AssetType::MODEL:
+        LoadModelDirect(path);
+        break;
+    case AssetType::SCENE:
+        RequestSceneFileAction(SceneFileAction::OpenScene, path);
+        break;
+    case AssetType::TEXTURE:
+        App->scene->ApplyTextureToSelected(path);
+        break;
+    default:
+        LOG("[Assets] '%s' cannot be opened in the editor", path.c_str());
+        break;
+    }
+}
+
+bool ModuleEditor::IsAssetInUse(const std::string& path) const
+{
+    const std::string normalized = std::filesystem::path(path).lexically_normal().generic_string();
+    for (const auto& [uid, res] : ResourceManager::Instance().GetAllResources())
+    {
+        if (!res || res->referenceCount == 0 || res->assetsPath.empty()) continue;
+        if (std::filesystem::path(res->assetsPath).lexically_normal().generic_string() == normalized) return true;
+    }
+    return false;
+}
+
+void ModuleEditor::DrawAssetInspector()
+{
+    namespace fs = std::filesystem;
+    const fs::path path(selectedAssetPath);
+
+    ImGui::Text("%s", path.filename().string().c_str());
+    ImGui::Separator();
+
+    if (ImGui::CollapsingHeader("Asset", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        const AssetType type = MetaManager::DetectAssetType(selectedAssetPath);
+        const char* typeName = "Other";
+        if (type == AssetType::MODEL) typeName = "Model";
+        else if (type == AssetType::TEXTURE) typeName = "Texture";
+        else if (type == AssetType::SCENE) typeName = "Scene";
+
+        std::error_code ec;
+        const uintmax_t size = fs::file_size(path, ec);
+
+        ImGui::Text("Path: %s", selectedAssetPath.c_str());
+        ImGui::Text("Type: %s", typeName);
+        if (!ec) ImGui::Text("Size: %.1f KB", static_cast<double>(size) / 1024.0);
+        ImGui::Text("In use: %s", IsAssetInUse(selectedAssetPath) ? "Yes" : "No");
+    }
+
+    if (selectedAssetMeta && ImGui::CollapsingHeader("Library", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::Text("UID: %llu", static_cast<unsigned long long>(selectedAssetMeta->uid));
+        ImGui::Text("Generated files:");
+        for (const std::string& file : selectedAssetMeta->generatedFiles)
+        {
+            ImGui::BulletText("%s", file.c_str());
+        }
+    }
+}
+
+void ModuleEditor::DrawDeleteAssetModal()
+{
+    if (openDeleteAssetPopup)
+    {
+        ImGui::OpenPopup("Delete Asset##Assets");
+        openDeleteAssetPopup = false;
+    }
+
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Delete Asset##Assets", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        const bool inUse = IsAssetInUse(pendingDeleteAssetPath);
+        ImGui::Text("Delete '%s'?", pendingDeleteAssetPath.c_str());
+        ImGui::Text("The file, its .meta and its Library files will be removed. This cannot be undone.");
+        if (inUse)
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "The asset is used in the scene. Remove it from the scene first.");
+        }
+        ImGui::Spacing();
+
+        ImGui::BeginDisabled(inUse);
+        if (ImGui::Button("Delete", ImVec2(100, 0)))
+        {
+            MetaManager::DeleteAsset(pendingDeleteAssetPath);
+            if (pendingDeleteAssetPath == selectedAssetPath) SelectAsset("");
+            pendingDeleteAssetPath.clear();
+            assetsDirty = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100, 0)))
+        {
+            pendingDeleteAssetPath.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}

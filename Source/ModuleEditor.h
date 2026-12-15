@@ -3,10 +3,13 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include <map>
 #include <imgui.h>
 
 class EditorCommand;
 class GameObject;
+struct AssetMetadata;
+enum class AssetType;
 
 class ModuleEditor : public Module
 {
@@ -60,6 +63,11 @@ public:
     void StartPlay();
     void StopPlay();
 
+    // Assets window
+    const std::string& GetSelectedAssetPath() const { return selectedAssetPath; }
+    const std::string& GetCurrentAssetsFolder() const { return currentAssetsFolder; }
+    void RefreshAssetsWindow() { assetsDirty = true; }
+
     bool IsSceneWindowHovered() const { return isSceneWindowHovered; }
     bool IsSceneWindowFocused() const { return isSceneWindowFocused; }
     bool IsSceneWindowOpen() const { return showSceneWindow; }
@@ -79,6 +87,14 @@ private:
     void DrawImportModelModal();
     void DrawSceneFileModals();
     void DrawPlayToolbar();
+    void DrawAssetsWindow();
+    void DrawAssetFolderNode(const std::string& folder);
+    void DrawAssetInspector();
+    void DrawDeleteAssetModal();
+    void RefreshAssetEntries();
+    void SelectAsset(const std::string& path);
+    void OpenAsset(const std::string& path, AssetType type);
+    bool IsAssetInUse(const std::string& path) const;
     void RunSceneFileAction(SceneFileAction action, const std::string& path);
 
     bool showSceneWindow = true;
@@ -91,6 +107,8 @@ private:
     bool showHierarchyWindow = true;
     bool showInspectorWindow = true;
     bool showResourcesWindow = false;
+    bool showAssetsWindow = true;
+    bool isAssetsWindowFocused = false;
 
     // Track display size to auto-relayout on window resize
     float lastDisplayW = 0.0f;
@@ -108,6 +126,23 @@ private:
     bool openOpenScenePopup = false;
     bool quitConfirmed = false;
     char saveAsName[128] = "NewScene";
+
+    // Assets window state. Directory contents are cached and only re-read when something changes
+    struct AssetEntry
+    {
+        std::string path;
+        std::string name;
+        bool isDirectory = false;
+        AssetType type;
+    };
+    std::string currentAssetsFolder = "assets";
+    std::string selectedAssetPath;
+    std::vector<AssetEntry> assetEntries;
+    std::map<std::string, std::vector<std::string>> assetSubfolders;
+    bool assetsDirty = true;
+    std::unique_ptr<AssetMetadata> selectedAssetMeta;
+    std::string pendingDeleteAssetPath;
+    bool openDeleteAssetPopup = false;
 
     // Hierarchy & Inspector
     void DrawGameObjectNode(GameObject* go);
