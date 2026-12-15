@@ -2,11 +2,12 @@
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
+#include "Metadata.h"
 #include <glad/glad.h>
 #include <algorithm>
 
 GameObject::GameObject(const std::string& name, GameObject* parent)
-    : name(name), parent(parent), active(true)
+    : uid(MetaManager::GenerateUID()), name(name), active(true), parent(parent)
 {
     // Empty GameObjects only have Transform by default.
     // Mesh and Texture components are added on demand.

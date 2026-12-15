@@ -51,6 +51,10 @@ public:
     void CreateCylinder(float radius = 0.5f, float height = 2.0f, unsigned int sectors = 16);
     void CreatePyramid(float baseSize = 1.0f, float height = 1.5f);
     void CreateTriangle(float size = 1.0f);
+    bool CreatePrimitive(const std::string& type);
+
+    void Save(rapidjson::Value& obj, JsonAllocator& alloc) const override;
+    void Load(const rapidjson::Value& obj) override;
 
 private:
     void GenerateNormalsBuffers();

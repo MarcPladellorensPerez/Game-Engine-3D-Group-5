@@ -6,6 +6,7 @@
 #include <IL/il.h>
 #include <IL/ilu.h>
 #include <filesystem>
+#include <rapidjson/document.h>
 
 static bool devILInitialized = false;
 
@@ -257,4 +258,21 @@ bool ComponentTexture::SaveToCustomFile(const std::string& filepath) const
     glBindTexture(GL_TEXTURE_2D, 0);
 
     return CustomFormat::SaveTexture(filepath, width, height, 4, pixels.data());
+}
+
+void ComponentTexture::Save(rapidjson::Value& obj, JsonAllocator& alloc) const
+{
+    obj.AddMember("textureUID", textureUID, alloc);
+    obj.AddMember("showChecker", showChecker, alloc);
+}
+
+void ComponentTexture::Load(const rapidjson::Value& obj)
+{
+    const uint64_t uid = (obj.HasMember("textureUID") && obj["textureUID"].IsUint64()) ? obj["textureUID"].GetUint64() : 0;
+    if (uid != 0)
+    {
+        SetResourceTexture(uid);
+        if (textureUID == 0) LOG("[Scene] Texture resource %llu not found", static_cast<unsigned long long>(uid));
+    }
+    if (obj.HasMember("showChecker")) showChecker = obj["showChecker"].GetBool();
 }

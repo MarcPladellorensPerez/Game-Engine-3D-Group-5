@@ -1,5 +1,8 @@
 #pragma once
 #include <string>
+#include <rapidjson/fwd.h>
+
+using JsonAllocator = rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator>;
 
 class GameObject;
 
@@ -17,6 +20,10 @@ public:
 
     virtual void Update() {}
     virtual void CleanUp() {}
+
+    // Scene serialization: each component writes and reads its own data
+    virtual void Save(rapidjson::Value& obj, JsonAllocator& alloc) const {}
+    virtual void Load(const rapidjson::Value& obj) {}
 
     GameObject* GetOwner() const { return owner; }
     ComponentType GetType() const { return type; }

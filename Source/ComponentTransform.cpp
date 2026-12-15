@@ -4,6 +4,25 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtx/euler_angles.hpp>
+#include <rapidjson/document.h>
+
+namespace
+{
+    void WriteVec3(rapidjson::Value& obj, const char* key, const glm::vec3& v, JsonAllocator& alloc)
+    {
+        rapidjson::Value arr(rapidjson::kArrayType);
+        arr.PushBack(v.x, alloc).PushBack(v.y, alloc).PushBack(v.z, alloc);
+        obj.AddMember(rapidjson::StringRef(key), arr, alloc);
+    }
+
+    void ReadVec3(const rapidjson::Value& obj, const char* key, glm::vec3& out)
+    {
+        if (!obj.HasMember(key)) return;
+        const rapidjson::Value& arr = obj[key];
+        if (!arr.IsArray() || arr.Size() != 3) return;
+        out = glm::vec3(arr[0].GetFloat(), arr[1].GetFloat(), arr[2].GetFloat());
+    }
+}
 
 ComponentTransform::ComponentTransform(GameObject* owner)
     : Component(owner, ComponentType::TRANSFORM),
@@ -53,4 +72,18 @@ void ComponentTransform::SetFromLocalMatrix(const glm::mat4& local)
     float x = 0.0f, y = 0.0f, z = 0.0f;
     glm::extractEulerAngleXYZ(glm::mat4_cast(orientation), x, y, z);
     rotation = glm::degrees(glm::vec3(x, y, z));
+}
+
+void ComponentTransform::Save(rapidjson::Value& obj, JsonAllocator& alloc) const
+{
+    WriteVec3(obj, "position", position, alloc);
+    WriteVec3(obj, "rotation", rotation, alloc);
+    WriteVec3(obj, "scale", scale, alloc);
+}
+
+void ComponentTransform::Load(const rapidjson::Value& obj)
+{
+    ReadVec3(obj, "position", position);
+    ReadVec3(obj, "rotation", rotation);
+    ReadVec3(obj, "scale", scale);
 }

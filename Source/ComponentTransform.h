@@ -22,4 +22,7 @@ public:
 
     // Decomposes a local matrix into position, rotation (XYZ degrees) and scale
     void SetFromLocalMatrix(const glm::mat4& local);
+
+    void Save(rapidjson::Value& obj, JsonAllocator& alloc) const override;
+    void Load(const rapidjson::Value& obj) override;
 };

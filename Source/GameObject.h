@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include "Component.h"
 
 // Forward declarations
@@ -38,6 +39,9 @@ public:
     void ReleaseResourceReferences();
     void AcquireResourceReferences();
 
+    uint64_t GetUID() const { return uid; }
+    void SetUID(uint64_t newUID) { uid = newUID; }
+
     const std::string& GetName() const { return name; }
     void SetName(const std::string& n) { name = n; }
 
@@ -51,6 +55,7 @@ public:
     const std::vector<Component*>& GetComponents() const { return components; }
 
 private:
+    uint64_t uid = 0;
     std::string name;
     bool active = true;
     GameObject* parent = nullptr;

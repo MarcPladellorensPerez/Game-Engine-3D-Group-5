@@ -22,6 +22,9 @@ public:
     uint64_t GetTextureUID() const { return textureUID; }
     void CleanUp() override;
 
+    void Save(rapidjson::Value& obj, JsonAllocator& alloc) const override;
+    void Load(const rapidjson::Value& obj) override;
+
     unsigned int GetTextureID() const { return textureID; }
     const std::string& GetPath() const { return path; }
     int GetWidth() const { return width; }

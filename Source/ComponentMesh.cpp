@@ -6,6 +6,8 @@
 #include "ResourceManager.h"
 #include <glad/glad.h>
 #include <cmath>
+#include "Globals.h"
+#include <rapidjson/document.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -515,4 +517,46 @@ bool ComponentMesh::LoadFromCustomFile(const std::string& filePath)
 bool ComponentMesh::SaveToCustomFile(const std::string& filePath) const
 {
     return CustomFormat::SaveMesh(filePath, vertices, indices, aabbMin, aabbMax);
+}
+
+bool ComponentMesh::CreatePrimitive(const std::string& type)
+{
+    if (type == "Cube") CreateCube();
+    else if (type == "Plane" || type == "Plane / Quad") CreatePlane();
+    else if (type == "Sphere") CreateSphere();
+    else if (type == "Cylinder") CreateCylinder();
+    else if (type == "Pyramid") CreatePyramid();
+    else if (type == "Triangle") CreateTriangle();
+    else return false;
+
+    meshName = type;
+    return true;
+}
+
+void ComponentMesh::Save(rapidjson::Value& obj, JsonAllocator& alloc) const
+{
+    // Imported meshes are referenced by resource UID, primitives by their name
+    obj.AddMember("meshUID", meshUID, alloc);
+    obj.AddMember("name", rapidjson::Value(meshName.c_str(), alloc), alloc);
+    obj.AddMember("showNormalsPerFace", showNormalsPerFace, alloc);
+    obj.AddMember("showNormalsPerVertex", showNormalsPerVertex, alloc);
+}
+
+void ComponentMesh::Load(const rapidjson::Value& obj)
+{
+    const uint64_t uid = (obj.HasMember("meshUID") && obj["meshUID"].IsUint64()) ? obj["meshUID"].GetUint64() : 0;
+    const std::string name = (obj.HasMember("name") && obj["name"].IsString()) ? obj["name"].GetString() : "";
+
+    if (uid != 0)
+    {
+        SetResourceMesh(uid);
+        if (meshUID == 0) LOG("[Scene] Mesh resource %llu not found", static_cast<unsigned long long>(uid));
+    }
+    else if (!CreatePrimitive(name))
+    {
+        LOG("[Scene] Unknown mesh '%s'", name.c_str());
+    }
+
+    if (obj.HasMember("showNormalsPerFace")) showNormalsPerFace = obj["showNormalsPerFace"].GetBool();
+    if (obj.HasMember("showNormalsPerVertex")) showNormalsPerVertex = obj["showNormalsPerVertex"].GetBool();
 }
