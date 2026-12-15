@@ -19,4 +19,7 @@ public:
     void SetPosition(const glm::vec3& pos) { position = pos; }
     void SetRotation(const glm::vec3& rot) { rotation = rot; }
     void SetScale(const glm::vec3& sc) { scale = sc; }
+
+    // Decomposes a local matrix into position, rotation (XYZ degrees) and scale
+    void SetFromLocalMatrix(const glm::mat4& local);
 };

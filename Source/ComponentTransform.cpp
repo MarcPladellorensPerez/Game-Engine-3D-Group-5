@@ -1,6 +1,9 @@
 #include "ComponentTransform.h"
 #include "GameObject.h"
 #include <glm/gtc/matrix_transform.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/matrix_decompose.hpp>
+#include <glm/gtx/euler_angles.hpp>
 
 ComponentTransform::ComponentTransform(GameObject* owner)
     : Component(owner, ComponentType::TRANSFORM),
@@ -37,4 +40,17 @@ glm::mat4 ComponentTransform::GetGlobalMatrix() const
         }
     }
     return local;
+}
+
+void ComponentTransform::SetFromLocalMatrix(const glm::mat4& local)
+{
+    glm::vec3 skew;
+    glm::vec4 perspective;
+    glm::quat orientation;
+    if (!glm::decompose(local, scale, orientation, position, skew, perspective)) return;
+
+    // GetLocalMatrix applies Rx * Ry * Rz, the same order extractEulerAngleXYZ expects
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    glm::extractEulerAngleXYZ(glm::mat4_cast(orientation), x, y, z);
+    rotation = glm::degrees(glm::vec3(x, y, z));
 }

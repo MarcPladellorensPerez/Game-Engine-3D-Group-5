@@ -222,6 +222,79 @@ private:
     glm::vec3 newPosition, newRotation, newScale;
 };
 
+class ReparentGameObjectCommand : public EditorCommand
+{
+public:
+    ReparentGameObjectCommand(GameObject* go, GameObject* newParent)
+        : gameObject(go), newParent(newParent)
+    {
+        if (!go || !App || !App->scene) return;
+        name = go->GetName();
+        oldParent = go->GetParent();
+        oldIndex = oldParent ? oldParent->GetChildIndex(go) : App->scene->GetRootGameObjectIndex(go);
+
+        ComponentTransform* transform = go->GetComponent<ComponentTransform>();
+        if (transform)
+        {
+            oldPosition = transform->position;
+            oldRotation = transform->rotation;
+            oldScale = transform->scale;
+
+            // Keep the world transform: new local = inverse(new parent global) * current global
+            glm::mat4 parentGlobal(1.0f);
+            if (newParent)
+            {
+                const ComponentTransform* parentTransform = newParent->GetComponent<ComponentTransform>();
+                if (parentTransform) parentGlobal = parentTransform->GetGlobalMatrix();
+            }
+            newLocal = glm::inverse(parentGlobal) * transform->GetGlobalMatrix();
+        }
+    }
+
+    void Execute() override
+    {
+        Move(newParent, -1);
+        if (ComponentTransform* transform = gameObject->GetComponent<ComponentTransform>())
+        {
+            transform->SetFromLocalMatrix(newLocal);
+        }
+    }
+
+    void Undo() override
+    {
+        Move(oldParent, oldIndex);
+        if (ComponentTransform* transform = gameObject->GetComponent<ComponentTransform>())
+        {
+            transform->position = oldPosition;
+            transform->rotation = oldRotation;
+            transform->scale = oldScale;
+        }
+    }
+
+    std::string GetName() const override
+    {
+        return "Reparent " + name;
+    }
+
+private:
+    void Move(GameObject* parent, int index)
+    {
+        if (!gameObject || !App || !App->scene) return;
+        GameObject* selected = App->scene->GetSelectedGameObject();
+        App->scene->DetachGameObject(gameObject);
+        App->scene->AddGameObject(gameObject, parent, index);
+        App->scene->SetSelectedGameObject(selected);
+    }
+
+    GameObject* gameObject = nullptr;
+    GameObject* oldParent = nullptr;
+    GameObject* newParent = nullptr;
+    int oldIndex = -1;
+    std::string name;
+    glm::vec3 oldPosition{0.0f}, oldRotation{0.0f}, oldScale{1.0f};
+    glm::mat4 newLocal{1.0f};
+};
+
 class ReplaceSceneCommand : public EditorCommand
 {
 public:

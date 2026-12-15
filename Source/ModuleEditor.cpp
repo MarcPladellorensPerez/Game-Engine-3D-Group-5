@@ -16,6 +16,7 @@
 #include <glad/glad.h>
 #include <cfloat>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_opengl3.h>
 #include <cstdio>
@@ -559,6 +560,30 @@ void ModuleEditor::ProcessPendingActions()
         pendingPaste = false;
         pendingPasteTarget = nullptr;
     }
+
+    if (pendingReparentObject)
+    {
+        ExecuteCommand(new ReparentGameObjectCommand(pendingReparentObject, pendingReparentParent));
+        LOG("[Hierarchy] '%s' moved to '%s'", pendingReparentObject->GetName().c_str(),
+            pendingReparentParent ? pendingReparentParent->GetName().c_str() : "Scene root");
+        pendingReparentObject = nullptr;
+        pendingReparentParent = nullptr;
+    }
+}
+
+void ModuleEditor::RequestReparent(GameObject* go, GameObject* newParent)
+{
+    if (!go || go == newParent || go->GetParent() == newParent) return;
+
+    // A GameObject cannot become a child of one of its own descendants
+    if (newParent && App && App->scene && App->scene->IsDescendantOf(newParent, go))
+    {
+        LOG("[Hierarchy] Cannot move '%s' inside one of its children", go->GetName().c_str());
+        return;
+    }
+
+    pendingReparentObject = go;
+    pendingReparentParent = newParent;
 }
 
 static void DrawAssetsModelsMenu(ModuleEditor* editor)
@@ -839,6 +864,19 @@ void ModuleEditor::DrawHierarchyWindow()
         }
     }
 
+    // Dropping a GameObject on the empty area below the tree moves it to the scene root
+    const ImVec2 dropMin = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const ImRect rootDropRect(dropMin, ImVec2(dropMin.x + avail.x, dropMin.y + (std::max)(avail.y, 20.0f)));
+    if (ImGui::BeginDragDropTargetCustom(rootDropRect, ImGui::GetID("HierarchyRootDrop")))
+    {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("GAMEOBJECT"))
+        {
+            RequestReparent(*static_cast<GameObject* const*>(payload->Data), nullptr);
+        }
+        ImGui::EndDragDropTarget();
+    }
+
     if (ImGui::BeginPopupContextWindow(nullptr, ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
     {
         if (ImGui::MenuItem("Paste", "Ctrl+V", false, clipboardGameObject != nullptr))
@@ -906,6 +944,22 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
         }
     }
 
+    if (ImGui::BeginDragDropSource())
+    {
+        ImGui::SetDragDropPayload("GAMEOBJECT", &go, sizeof(GameObject*));
+        ImGui::Text("%s", go->GetName().c_str());
+        ImGui::EndDragDropSource();
+    }
+
+    if (ImGui::BeginDragDropTarget())
+    {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("GAMEOBJECT"))
+        {
+            RequestReparent(*static_cast<GameObject* const*>(payload->Data), go);
+        }
+        ImGui::EndDragDropTarget();
+    }
+
     if (ImGui::BeginPopupContextItem())
     {
         if (App && App->scene)
@@ -929,6 +983,10 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
         if (ImGui::MenuItem("Delete", "Delete"))
         {
             pendingDeleteTarget = go;
+        }
+        if (ImGui::MenuItem("Move to Root", nullptr, false, go->GetParent() != nullptr))
+        {
+            RequestReparent(go, nullptr);
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Create Empty Child"))

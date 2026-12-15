@@ -89,6 +89,7 @@ private:
 
     // Hierarchy & Inspector
     void DrawGameObjectNode(GameObject* go);
+    void RequestReparent(GameObject* go, GameObject* newParent);
 
     std::vector<std::unique_ptr<EditorCommand>> undoStack;
     std::vector<std::unique_ptr<EditorCommand>> redoStack;
@@ -99,6 +100,8 @@ private:
     GameObject* pendingDuplicateTarget = nullptr;
     bool pendingPaste = false;
     GameObject* pendingPasteTarget = nullptr;
+    GameObject* pendingReparentObject = nullptr;
+    GameObject* pendingReparentParent = nullptr;
 
     // Configuration / Performance stats
     std::vector<float> fpsLog;
