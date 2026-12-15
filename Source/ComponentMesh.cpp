@@ -277,52 +277,6 @@ void ComponentMesh::GenerateNormalsBuffers()
     }
 }
 
-void ComponentMesh::Draw(unsigned int shaderProgram)
-{
-    if (VAO == 0 || vertices.empty()) return;
-
-    glBindVertexArray(VAO);
-    if (!indices.empty())
-    {
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, 0);
-    }
-    else
-    {
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
-    }
-    glBindVertexArray(0);
-}
-
-void ComponentMesh::DrawNormals(unsigned int shaderProgram, const glm::mat4& modelMatrix)
-{
-    if (!showNormalsPerVertex && !showNormalsPerFace) return;
-
-    GLint useTextureLoc = glGetUniformLocation(shaderProgram, "useTexture");
-    GLint useLightingLoc = glGetUniformLocation(shaderProgram, "useLighting");
-    GLint objColorLoc = glGetUniformLocation(shaderProgram, "objectColor");
-
-    if (useTextureLoc != -1) glUniform1i(useTextureLoc, 0);
-    if (useLightingLoc != -1) glUniform1i(useLightingLoc, 0);
-
-    // Vertex normals (cyan)
-    if (showNormalsPerVertex && vertexNormalsVAO != 0 && vertexNormalsCount > 0)
-    {
-        if (objColorLoc != -1) glUniform3f(objColorLoc, 0.0f, 1.0f, 1.0f);
-        glBindVertexArray(vertexNormalsVAO);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(vertexNormalsCount));
-        glBindVertexArray(0);
-    }
-
-    // Face normals (yellow)
-    if (showNormalsPerFace && faceNormalsVAO != 0 && faceNormalsCount > 0)
-    {
-        if (objColorLoc != -1) glUniform3f(objColorLoc, 1.0f, 1.0f, 0.0f);
-        glBindVertexArray(faceNormalsVAO);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(faceNormalsCount));
-        glBindVertexArray(0);
-    }
-}
-
 void ComponentMesh::CreateCube(float size)
 {
     meshName = "Cube";

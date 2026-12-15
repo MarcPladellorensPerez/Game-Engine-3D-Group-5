@@ -13,8 +13,6 @@ public:
     virtual ~ComponentMesh();
 
     void InitBuffers(const std::vector<Vertex>& verts, const std::vector<unsigned int>& inds);
-    void Draw(unsigned int shaderProgram);
-    void DrawNormals(unsigned int shaderProgram, const glm::mat4& modelMatrix);
     void CleanUp() override;
 
     const std::vector<Vertex>& GetVertices() const { return vertices; }
@@ -22,6 +20,12 @@ public:
     size_t GetVertexCount() const { return vertices.size(); }
     size_t GetIndexCount() const { return indices.size(); }
     size_t GetTriangleCount() const { return indices.empty() ? (vertices.size() / 3) : (indices.size() / 3); }
+
+    unsigned int GetVAO() const { return VAO; }
+    unsigned int GetVertexNormalsVAO() const { return vertexNormalsVAO; }
+    size_t GetVertexNormalsCount() const { return vertexNormalsCount; }
+    unsigned int GetFaceNormalsVAO() const { return faceNormalsVAO; }
+    size_t GetFaceNormalsCount() const { return faceNormalsCount; }
 
     const glm::vec3& GetAABBMin() const { return aabbMin; }
     const glm::vec3& GetAABBMax() const { return aabbMax; }

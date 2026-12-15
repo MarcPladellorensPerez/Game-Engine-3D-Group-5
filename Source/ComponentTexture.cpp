@@ -208,18 +208,6 @@ bool ComponentTexture::LoadTexture(const std::string& filepath)
     return false;
 }
 
-void ComponentTexture::Bind(unsigned int slot)
-{
-    glActiveTexture(GL_TEXTURE0 + slot);
-    glBindTexture(GL_TEXTURE_2D, textureID);
-}
-
-void ComponentTexture::Unbind(unsigned int slot)
-{
-    glActiveTexture(GL_TEXTURE0 + slot);
-    glBindTexture(GL_TEXTURE_2D, 0);
-}
-
 bool ComponentTexture::LoadFromCustomFile(const std::string& filepath)
 {
     SetResourceTexture(filepath);

@@ -1,5 +1,5 @@
 #include "Application.h"
-#include "ModuleRender.h"
+#include "ModuleScene.h"
 #include "ModuleEditor.h"
 #include "ModuleCamera.h"
 #include "EditorCommand.h"
@@ -38,7 +38,7 @@ int main(int argc, char* argv[])
             }
             else if (e.type == SDL_EVENT_DROP_FILE)
             {
-                if (e.drop.data && App && App->renderer)
+                if (e.drop.data && App && App->scene)
                 {
                     std::string droppedPath = e.drop.data;
                     size_t dotPos = droppedPath.find_last_of('.');
@@ -56,26 +56,26 @@ int main(int argc, char* argv[])
                         {
                             App->editor->PromptLoadModel(droppedPath);
                         }
-                        else if (App && App->renderer)
+                        else if (App && App->scene)
                         {
-                            App->renderer->LoadModel(droppedPath);
+                            App->scene->LoadModel(droppedPath);
                         }
                     }
                     else if (ext == "dds" || ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp" || ext == "ctex")
                     {
                         LOG("[DRAG&DROP] Texture: %s", droppedPath.c_str());
-                        App->renderer->ApplyTextureToSelected(droppedPath);
+                        App->scene->ApplyTextureToSelected(droppedPath);
                     }
                     else if (ext == "cmesh")
                     {
                         LOG("[DRAG&DROP] Mesh: %s", droppedPath.c_str());
-                        if (App && App->renderer)
+                        if (App && App->scene)
                         {
-                            GameObject* target = App->renderer->GetSelectedGameObject();
+                            GameObject* target = App->scene->GetSelectedGameObject();
                             if (!target)
                             {
                                 std::string meshName = std::filesystem::path(droppedPath).stem().string();
-                                target = App->renderer->CreateGameObject(meshName);
+                                target = App->scene->CreateGameObject(meshName);
                             }
                             if (target)
                             {

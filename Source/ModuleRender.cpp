@@ -2,15 +2,13 @@
 #include "Application.h"
 #include "ModuleWindow.h"
 #include "ModuleCamera.h"
-#include "Model.h"
+#include "ModuleScene.h"
 #include "Shader.h"
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
-#include "Metadata.h"
 #include "ResourceManager.h"
 #include <glm/gtc/matrix_transform.hpp>
-#include <filesystem>
 
 // Fallback shader sources
 static const char* fallbackVertexShader = R"(#version 460 core
@@ -71,13 +69,13 @@ void main()
 
 #include "GameObject.h"
 
-void ModuleRender::DrawGameObject(GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker)
+void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker)
 {
     if (!go || !go->IsActive()) return;
 
-    ComponentTransform* transform = go->GetComponent<ComponentTransform>();
-    ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
-    ComponentTexture* texture = go->GetComponent<ComponentTexture>();
+    const ComponentTransform* transform = go->GetComponent<ComponentTransform>();
+    const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+    const ComponentTexture* texture = go->GetComponent<ComponentTexture>();
 
     if (transform && mesh && mesh->GetVertexCount() > 0)
     {
@@ -96,7 +94,8 @@ void ModuleRender::DrawGameObject(GameObject* go, unsigned int shaderProgram, un
         }
         else if (texture && texture->GetTextureID() != 0)
         {
-            texture->Bind(0);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, texture->GetTextureID());
             glUniform1i(glGetUniformLocation(shaderProgram, "texture_diffuse1"), 0);
             useTexture = true;
         }
@@ -105,226 +104,61 @@ void ModuleRender::DrawGameObject(GameObject* go, unsigned int shaderProgram, un
         glUniform1i(glGetUniformLocation(shaderProgram, "useTexture"), useTexture ? 1 : 0);
         glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.75f, 0.75f, 0.75f);
 
-        mesh->Draw(shaderProgram);
-        mesh->DrawNormals(shaderProgram, modelMatrix);
+        DrawMesh(mesh);
+        DrawMeshNormals(mesh, shaderProgram);
     }
 
-    for (GameObject* child : go->GetChildren())
+    for (const GameObject* child : go->GetChildren())
     {
         DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker);
     }
 }
 
+void ModuleRender::DrawMesh(const ComponentMesh* mesh) const
+{
+    if (mesh->GetVAO() == 0 || mesh->GetVertexCount() == 0) return;
+
+    glBindVertexArray(mesh->GetVAO());
+    if (mesh->GetIndexCount() > 0)
+    {
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh->GetIndexCount()), GL_UNSIGNED_INT, 0);
+    }
+    else
+    {
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh->GetVertexCount()));
+    }
+    glBindVertexArray(0);
+}
+
+void ModuleRender::DrawMeshNormals(const ComponentMesh* mesh, unsigned int shaderProgram) const
+{
+    if (!mesh->showNormalsPerVertex && !mesh->showNormalsPerFace) return;
+
+    glUniform1i(glGetUniformLocation(shaderProgram, "useTexture"), 0);
+    glUniform1i(glGetUniformLocation(shaderProgram, "useLighting"), 0);
+    const GLint objColorLoc = glGetUniformLocation(shaderProgram, "objectColor");
+
+    // Vertex normals (cyan)
+    if (mesh->showNormalsPerVertex && mesh->GetVertexNormalsVAO() != 0 && mesh->GetVertexNormalsCount() > 0)
+    {
+        glUniform3f(objColorLoc, 0.0f, 1.0f, 1.0f);
+        glBindVertexArray(mesh->GetVertexNormalsVAO());
+        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(mesh->GetVertexNormalsCount()));
+        glBindVertexArray(0);
+    }
+
+    // Face normals (yellow)
+    if (mesh->showNormalsPerFace && mesh->GetFaceNormalsVAO() != 0 && mesh->GetFaceNormalsCount() > 0)
+    {
+        glUniform3f(objColorLoc, 1.0f, 1.0f, 0.0f);
+        glBindVertexArray(mesh->GetFaceNormalsVAO());
+        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(mesh->GetFaceNormalsCount()));
+        glBindVertexArray(0);
+    }
+}
+
 ModuleRender::ModuleRender() {}
 ModuleRender::~ModuleRender() {}
-
-bool ModuleRender::IsDescendantOf(GameObject* candidate, GameObject* potentialAncestor) const
-{
-    if (!candidate || !potentialAncestor) return false;
-    GameObject* curr = candidate->GetParent();
-    while (curr)
-    {
-        if (curr == potentialAncestor) return true;
-        curr = curr->GetParent();
-    }
-    return false;
-}
-
-int ModuleRender::GetRootGameObjectIndex(GameObject* go) const
-{
-    for (size_t i = 0; i < gameObjects.size(); ++i)
-    {
-        if (gameObjects[i] == go) return static_cast<int>(i);
-    }
-    return -1;
-}
-
-void ModuleRender::AddGameObject(GameObject* go, GameObject* parent, int index)
-{
-    if (!go) return;
-
-    if (parent)
-    {
-        parent->InsertChild(index, go);
-    }
-    else
-    {
-        go->SetParent(nullptr);
-        if (std::find(gameObjects.begin(), gameObjects.end(), go) == gameObjects.end())
-        {
-            if (index >= 0 && index <= static_cast<int>(gameObjects.size()))
-            {
-                gameObjects.insert(gameObjects.begin() + index, go);
-            }
-            else
-            {
-                gameObjects.push_back(go);
-            }
-        }
-    }
-}
-
-void ModuleRender::DetachGameObject(GameObject* go)
-{
-    if (!go) return;
-
-    if (selectedGameObject == go || IsDescendantOf(selectedGameObject, go))
-    {
-        selectedGameObject = nullptr;
-    }
-
-    if (go->GetParent())
-    {
-        go->GetParent()->RemoveChild(go);
-    }
-    else
-    {
-        auto it = std::find(gameObjects.begin(), gameObjects.end(), go);
-        if (it != gameObjects.end())
-        {
-            gameObjects.erase(it);
-        }
-    }
-}
-
-void ModuleRender::DeleteGameObject(GameObject* go)
-{
-    if (!go) return;
-    DetachGameObject(go);
-    delete go;
-}
-
-void ModuleRender::ClearScene()
-{
-    while (!gameObjects.empty())
-    {
-        GameObject* go = gameObjects.back();
-        gameObjects.pop_back();
-        if (go) delete go;
-    }
-    selectedGameObject = nullptr;
-}
-
-GameObject* ModuleRender::CreateGameObject(const std::string& name, GameObject* parent)
-{
-    GameObject* go = new GameObject(name, parent);
-    if (!parent)
-    {
-        gameObjects.push_back(go);
-    }
-    selectedGameObject = go;
-    return go;
-}
-
-GameObject* ModuleRender::CreatePrimitive(const std::string& type, GameObject* parent)
-{
-    std::string name = type + " " + std::to_string(gameObjects.size() + 1);
-    GameObject* go = new GameObject(name, parent);
-    ComponentMesh* mesh = static_cast<ComponentMesh*>(go->CreateComponent(ComponentType::MESH));
-    if (mesh)
-    {
-        if (type == "Cube") mesh->CreateCube();
-        else if (type == "Plane" || type == "Plane / Quad") mesh->CreatePlane();
-        else if (type == "Sphere") mesh->CreateSphere();
-        else if (type == "Cylinder") mesh->CreateCylinder();
-        else if (type == "Pyramid") mesh->CreatePyramid();
-        else if (type == "Triangle") mesh->CreateTriangle();
-        mesh->meshName = type;
-    }
-
-    if (!parent)
-    {
-        gameObjects.push_back(go);
-    }
-    selectedGameObject = go;
-    LOG("Created basic geometry: %s", type.c_str());
-    return go;
-}
-
-GameObject* ModuleRender::LoadModel(const std::string& path)
-{
-    std::filesystem::path p(path);
-    std::string ext = p.extension().string();
-    for (char& c : ext) c = static_cast<char>(tolower(c));
-
-    GameObject* newObj = nullptr;
-    if (ext == ".cmodel")
-    {
-        newObj = Model::LoadFromCustomModel(path);
-    }
-    else
-    {
-        std::string stem = p.stem().string();
-        std::string customModelFile = (std::filesystem::path("Library") / "Models" / (stem + ".cmodel")).generic_string();
-
-        AssetMetadata meta;
-        MetaManager::CreateOrLoadMeta(path, meta);
-
-        // Check if options changed in .meta or if the library file is missing
-        uint64_t currentOptHash = meta.GetOptionsHash();
-        bool optionsChanged = (meta.optionsHash == 0 || meta.optionsHash != currentOptHash);
-        bool fileMissing = !std::filesystem::exists(customModelFile);
-
-        if (optionsChanged || fileMissing)
-        {
-            MetaManager::ImportAssetToLibrary(path, meta, "Library");
-        }
-
-        if (std::filesystem::exists(customModelFile))
-        {
-            newObj = Model::LoadFromCustomModel(customModelFile);
-        }
-        else
-        {
-            newObj = Model::LoadToGameObject(path);
-        }
-    }
-
-    if (!newObj)
-    {
-        return nullptr;
-    }
-
-    gameObjects.push_back(newObj);
-    selectedGameObject = newObj;
-
-    return newObj;
-}
-
-void ModuleRender::ApplyTextureToSelected(const std::string& texturePath)
-{
-    GameObject* target = selectedGameObject;
-    if (!target && !gameObjects.empty())
-    {
-        target = gameObjects.back();
-    }
-
-    if (!target)
-    {
-        LOG("[WARNING] Cannot apply texture: No GameObject in scene.");
-        return;
-    }
-
-    auto applyTexToGO = [&](GameObject* go) {
-        if (!go) return;
-        ComponentTexture* tex = go->GetComponent<ComponentTexture>();
-        if (!tex)
-        {
-            tex = static_cast<ComponentTexture*>(go->CreateComponent(ComponentType::TEXTURE));
-        }
-        if (tex)
-        {
-            tex->LoadTexture(texturePath);
-        }
-    };
-
-    applyTexToGO(target);
-    for (GameObject* child : target->GetChildren())
-    {
-        applyTexToGO(child);
-    }
-    LOG("Applied texture '%s' to GameObject '%s'", texturePath.c_str(), target->GetName().c_str());
-}
 
 bool ModuleRender::Init()
 {
@@ -354,9 +188,6 @@ bool ModuleRender::Init()
     CreateCheckerTexture();
     CreateGridBuffers();
     CreateSceneFBO(sceneWidth, sceneHeight);
-
-    // Baker_house loaded automatically at startup
-    LoadModel("assets/BakerHouse.fbx");
 
     return true;
 }
@@ -601,7 +432,7 @@ UpdateStatus ModuleRender::Update()
         }
 
         // Render all GameObjects in scene
-        for (GameObject* go : gameObjects)
+        for (GameObject* go : App->scene->GetGameObjects())
         {
             if (go)
             {
@@ -625,13 +456,6 @@ UpdateStatus ModuleRender::PostUpdate()
 bool ModuleRender::CleanUp()
 {
     LOG("Destroying 3D Renderer");
-
-    for (GameObject* go : gameObjects)
-    {
-        if (go) delete go;
-    }
-    gameObjects.clear();
-    selectedGameObject = nullptr;
 
     DestroyGridBuffers();
     DestroySceneFBO();

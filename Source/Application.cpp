@@ -2,6 +2,7 @@
 #include "ModuleWindow.h"
 #include "ModuleCamera.h"
 #include "ModuleRender.h"
+#include "ModuleScene.h"
 #include "ModuleEditor.h"
 #include "Metadata.h"
 #include <vector>
@@ -43,11 +44,13 @@ Application::Application()
     window = new ModuleWindow();
     camera = new ModuleCamera();
     renderer = new ModuleRender();
+    scene = new ModuleScene();
     editor = new ModuleEditor();
 
     modules.push_back(window);
     modules.push_back(camera);
     modules.push_back(renderer);
+    modules.push_back(scene);
     modules.push_back(editor);
 }
 

@@ -20,8 +20,6 @@ public:
     void ReleaseResourceReference();
     void AcquireResourceReference();
     uint64_t GetTextureUID() const { return textureUID; }
-    void Bind(unsigned int slot = 0);
-    void Unbind(unsigned int slot = 0);
     void CleanUp() override;
 
     unsigned int GetTextureID() const { return textureID; }

@@ -1,6 +1,5 @@
 #pragma once
 #include "Module.h"
-#include "GameObject.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
@@ -8,6 +7,8 @@
 #include <vector>
 
 class Shader;
+class GameObject;
+class ComponentMesh;
 
 class ModuleRender : public Module
 {
@@ -21,23 +22,7 @@ public:
     UpdateStatus PostUpdate() override;
     bool CleanUp() override;
 
-    GameObject* LoadModel(const std::string& path);
-    void ApplyTextureToSelected(const std::string& texturePath);
-    GameObject* CreatePrimitive(const std::string& type, GameObject* parent = nullptr);
-    GameObject* CreateGameObject(const std::string& name = "GameObject", GameObject* parent = nullptr);
-
-    int GetRootGameObjectIndex(GameObject* go) const;
-    void AddGameObject(GameObject* go, GameObject* parent = nullptr, int index = -1);
-    void DetachGameObject(GameObject* go);
-    void DeleteGameObject(GameObject* go);
-    void ClearScene();
-    bool IsDescendantOf(GameObject* candidate, GameObject* potentialAncestor) const;
-
-    const std::vector<GameObject*>& GetGameObjects() const { return gameObjects; }
-    GameObject* GetSelectedGameObject() const { return selectedGameObject; }
-    void SetSelectedGameObject(GameObject* go) { selectedGameObject = go; }
-
-    void DrawGameObject(GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker);
+    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker);
 
     // Scene Framebuffer for ImGui Viewport
     bool CreateSceneFBO(int width, int height);
@@ -74,13 +59,13 @@ public:
 
 private:
     void CreateCheckerTexture();
+    void DrawMesh(const ComponentMesh* mesh) const;
+    void DrawMeshNormals(const ComponentMesh* mesh, unsigned int shaderProgram) const;
 
 private:
     SDL_GLContext context = nullptr;
     GLuint checkerTextureID = 0;
     Shader* defaultShader = nullptr;
-    std::vector<GameObject*> gameObjects;
-    GameObject* selectedGameObject = nullptr;
 
     // Scene Framebuffer Object
     GLuint sceneFBO = 0;

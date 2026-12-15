@@ -6,6 +6,7 @@ class Module;
 class ModuleWindow;
 class ModuleCamera;
 class ModuleRender;
+class ModuleScene;
 class ModuleEditor;
 
 class Application
@@ -22,6 +23,7 @@ public:
     ModuleWindow* window = nullptr;
     ModuleCamera* camera = nullptr;
     ModuleRender* renderer = nullptr;
+    ModuleScene* scene = nullptr;
     ModuleEditor* editor = nullptr;
 
 private:

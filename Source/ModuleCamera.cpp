@@ -1,7 +1,8 @@
 #include "ModuleCamera.h"
 #include "Application.h"
 #include "ModuleWindow.h"
-#include "ModuleRender.h"
+#include "GameObject.h"
+#include "ModuleScene.h"
 #include "ModuleEditor.h"
 #include "ComponentTransform.h"
 #include <SDL3/SDL.h>
@@ -85,12 +86,12 @@ void ModuleCamera::Focus(const glm::vec3& target, float distance)
 void ModuleCamera::FocusOnModel()
 {
     glm::vec3 target(0.0f, 2.0f, 0.0f);
-    if (App && App->renderer)
+    if (App && App->scene)
     {
-        GameObject* targetGO = App->renderer->GetSelectedGameObject();
-        if (!targetGO && !App->renderer->GetGameObjects().empty())
+        GameObject* targetGO = App->scene->GetSelectedGameObject();
+        if (!targetGO && !App->scene->GetGameObjects().empty())
         {
-            targetGO = App->renderer->GetGameObjects().front();
+            targetGO = App->scene->GetGameObjects().front();
         }
 
         if (targetGO)

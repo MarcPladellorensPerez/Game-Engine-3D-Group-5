@@ -4,7 +4,7 @@
 #include <memory>
 #include <glm/glm.hpp>
 #include "Application.h"
-#include "ModuleRender.h"
+#include "ModuleScene.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
 
@@ -38,20 +38,20 @@ public:
 
     void Execute() override
     {
-        if (!inScene && gameObject != nullptr && App && App->renderer)
+        if (!inScene && gameObject != nullptr && App && App->scene)
         {
             gameObject->AcquireResourceReferences();
-            App->renderer->AddGameObject(gameObject, parent, index);
+            App->scene->AddGameObject(gameObject, parent, index);
             inScene = true;
-            App->renderer->SetSelectedGameObject(gameObject);
+            App->scene->SetSelectedGameObject(gameObject);
         }
     }
 
     void Undo() override
     {
-        if (inScene && gameObject != nullptr && App && App->renderer)
+        if (inScene && gameObject != nullptr && App && App->scene)
         {
-            App->renderer->DetachGameObject(gameObject);
+            App->scene->DetachGameObject(gameObject);
             gameObject->ReleaseResourceReferences();
             inScene = false;
         }
@@ -89,9 +89,9 @@ public:
             {
                 index = parent->GetChildIndex(go);
             }
-            else if (App && App->renderer)
+            else if (App && App->scene)
             {
-                index = App->renderer->GetRootGameObjectIndex(go);
+                index = App->scene->GetRootGameObjectIndex(go);
             }
         }
     }
@@ -107,9 +107,9 @@ public:
 
     void Execute() override
     {
-        if (inScene && gameObject != nullptr && App && App->renderer)
+        if (inScene && gameObject != nullptr && App && App->scene)
         {
-            App->renderer->DetachGameObject(gameObject);
+            App->scene->DetachGameObject(gameObject);
             gameObject->ReleaseResourceReferences();
             inScene = false;
         }
@@ -117,12 +117,12 @@ public:
 
     void Undo() override
     {
-        if (!inScene && gameObject != nullptr && App && App->renderer)
+        if (!inScene && gameObject != nullptr && App && App->scene)
         {
             gameObject->AcquireResourceReferences();
-            App->renderer->AddGameObject(gameObject, parent, index);
+            App->scene->AddGameObject(gameObject, parent, index);
             inScene = true;
-            App->renderer->SetSelectedGameObject(gameObject);
+            App->scene->SetSelectedGameObject(gameObject);
         }
     }
 
@@ -200,7 +200,7 @@ public:
 private:
     static bool IsValidGameObject(GameObject* go)
     {
-        if (!go || !App || !App->renderer) return false;
+        if (!go || !App || !App->scene) return false;
         auto search = [&](auto& self, GameObject* current) -> bool {
             if (current == go) return true;
             for (GameObject* child : current->GetChildren())
@@ -209,7 +209,7 @@ private:
             }
             return false;
         };
-        for (GameObject* root : App->renderer->GetGameObjects())
+        for (GameObject* root : App->scene->GetGameObjects())
         {
             if (search(search, root)) return true;
         }
@@ -252,33 +252,33 @@ public:
 
     void Execute() override
     {
-        if (!replaced && App && App->renderer)
+        if (!replaced && App && App->scene)
         {
             if (newObject)
             {
                 newObject->AcquireResourceReferences();
-                App->renderer->AddGameObject(newObject, nullptr);
+                App->scene->AddGameObject(newObject, nullptr);
             }
             for (GameObject* go : oldObjects)
             {
                 if (go)
                 {
-                    App->renderer->DetachGameObject(go);
+                    App->scene->DetachGameObject(go);
                     go->ReleaseResourceReferences();
                 }
             }
             replaced = true;
-            if (newObject) App->renderer->SetSelectedGameObject(newObject);
+            if (newObject) App->scene->SetSelectedGameObject(newObject);
         }
     }
 
     void Undo() override
     {
-        if (replaced && App && App->renderer)
+        if (replaced && App && App->scene)
         {
             if (newObject)
             {
-                App->renderer->DetachGameObject(newObject);
+                App->scene->DetachGameObject(newObject);
                 newObject->ReleaseResourceReferences();
             }
             for (size_t i = 0; i < oldObjects.size(); ++i)
@@ -286,7 +286,7 @@ public:
                 if (oldObjects[i])
                 {
                     oldObjects[i]->AcquireResourceReferences();
-                    App->renderer->AddGameObject(oldObjects[i], nullptr, static_cast<int>(i));
+                    App->scene->AddGameObject(oldObjects[i], nullptr, static_cast<int>(i));
                 }
             }
             replaced = false;

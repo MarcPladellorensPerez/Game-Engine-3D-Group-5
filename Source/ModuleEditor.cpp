@@ -3,6 +3,7 @@
 #include "ModuleWindow.h"
 #include "ModuleCamera.h"
 #include "ModuleRender.h"
+#include "ModuleScene.h"
 #include "Model.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
@@ -312,7 +313,7 @@ void ModuleEditor::PromptLoadModel(const std::string& path)
     {
         ClearSceneAndLoadModel(path);
     }
-    else if (dragDropAction == DragDropAction::Add || !App || !App->renderer || App->renderer->GetGameObjects().empty())
+    else if (dragDropAction == DragDropAction::Add || !App || !App->scene || App->scene->GetGameObjects().empty())
     {
         LoadModelDirect(path);
     }
@@ -325,13 +326,13 @@ void ModuleEditor::PromptLoadModel(const std::string& path)
 
 void ModuleEditor::LoadModelDirect(const std::string& path)
 {
-    if (!App || !App->renderer) return;
+    if (!App || !App->scene) return;
 
-    GameObject* go = App->renderer->LoadModel(path);
+    GameObject* go = App->scene->LoadModel(path);
     if (go)
     {
         ExecuteCommand(new CreateGameObjectCommand(go, nullptr), false);
-        App->renderer->SetSelectedGameObject(go);
+        App->scene->SetSelectedGameObject(go);
         if (App->camera)
         {
             App->camera->FocusOnModel();
@@ -342,20 +343,20 @@ void ModuleEditor::LoadModelDirect(const std::string& path)
 
 void ModuleEditor::ClearSceneAndLoadModel(const std::string& path)
 {
-    if (!App || !App->renderer) return;
+    if (!App || !App->scene) return;
 
-    std::vector<GameObject*> oldObjects = App->renderer->GetGameObjects();
+    std::vector<GameObject*> oldObjects = App->scene->GetGameObjects();
     for (GameObject* go : oldObjects)
     {
-        App->renderer->DetachGameObject(go);
+        App->scene->DetachGameObject(go);
         if (go) go->ReleaseResourceReferences();
     }
 
-    GameObject* newObj = App->renderer->LoadModel(path);
+    GameObject* newObj = App->scene->LoadModel(path);
     ExecuteCommand(new ReplaceSceneCommand(oldObjects, newObj), false);
     if (newObj)
     {
-        App->renderer->SetSelectedGameObject(newObj);
+        App->scene->SetSelectedGameObject(newObj);
         if (App->camera)
         {
             App->camera->FocusOnModel();
@@ -366,16 +367,16 @@ void ModuleEditor::ClearSceneAndLoadModel(const std::string& path)
 
 void ModuleEditor::ClearScene()
 {
-    if (!App || !App->renderer || App->renderer->GetGameObjects().empty()) return;
+    if (!App || !App->scene || App->scene->GetGameObjects().empty()) return;
 
-    std::vector<GameObject*> oldObjects = App->renderer->GetGameObjects();
+    std::vector<GameObject*> oldObjects = App->scene->GetGameObjects();
     for (GameObject* go : oldObjects)
     {
-        App->renderer->DetachGameObject(go);
+        App->scene->DetachGameObject(go);
         if (go) go->ReleaseResourceReferences();
     }
     ExecuteCommand(new ReplaceSceneCommand(oldObjects, nullptr), false);
-    App->renderer->SetSelectedGameObject(nullptr);
+    App->scene->SetSelectedGameObject(nullptr);
     LOG("[Scene] Cleared scene");
 }
 
@@ -437,7 +438,7 @@ void ModuleEditor::DrawImportModelModal()
 
 void ModuleEditor::DeleteSelectedGameObject()
 {
-    GameObject* selected = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+    GameObject* selected = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
     if (!selected) return;
 
     pendingDeleteTarget = selected;
@@ -445,7 +446,7 @@ void ModuleEditor::DeleteSelectedGameObject()
 
 void ModuleEditor::DuplicateSelectedGameObject()
 {
-    GameObject* selected = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+    GameObject* selected = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
     if (!selected) return;
 
     pendingDuplicateTarget = selected;
@@ -453,7 +454,7 @@ void ModuleEditor::DuplicateSelectedGameObject()
 
 void ModuleEditor::CopySelectedGameObject()
 {
-    GameObject* selected = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+    GameObject* selected = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
     if (!selected) return;
 
     if (clipboardGameObject)
@@ -471,7 +472,7 @@ void ModuleEditor::PasteGameObject()
     if (!clipboardGameObject) return;
 
     pendingPaste = true;
-    pendingPasteTarget = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+    pendingPasteTarget = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
 }
 
 void ModuleEditor::CutSelectedGameObject()
@@ -482,8 +483,8 @@ void ModuleEditor::CutSelectedGameObject()
 
 GameObject* ModuleEditor::CreatePrimitive(const std::string& type, GameObject* parent)
 {
-    if (!App || !App->renderer) return nullptr;
-    GameObject* go = App->renderer->CreatePrimitive(type, parent);
+    if (!App || !App->scene) return nullptr;
+    GameObject* go = App->scene->CreatePrimitive(type, parent);
     if (go)
     {
         ExecuteCommand(new CreateGameObjectCommand(go, parent), false);
@@ -493,9 +494,9 @@ GameObject* ModuleEditor::CreatePrimitive(const std::string& type, GameObject* p
 
 GameObject* ModuleEditor::CreateEmptyGameObject(GameObject* parent)
 {
-    if (!App || !App->renderer) return nullptr;
-    std::string name = "GameObject " + std::to_string(App->renderer->GetGameObjects().size() + 1);
-    GameObject* go = App->renderer->CreateGameObject(name, parent);
+    if (!App || !App->scene) return nullptr;
+    std::string name = "GameObject " + std::to_string(App->scene->GetGameObjects().size() + 1);
+    GameObject* go = App->scene->CreateGameObject(name, parent);
     if (go)
     {
         ExecuteCommand(new CreateGameObjectCommand(go, parent), false);
@@ -520,14 +521,14 @@ void ModuleEditor::ProcessPendingActions()
         {
             cloneTrans->position += glm::vec3(1.0f, 0.0f, 1.0f);
         }
-        if (!parent && App && App->renderer)
+        if (!parent && App && App->scene)
         {
-            App->renderer->AddGameObject(clone, nullptr);
+            App->scene->AddGameObject(clone, nullptr);
         }
         ExecuteCommand(new CreateGameObjectCommand(clone, parent), false);
-        if (App && App->renderer)
+        if (App && App->scene)
         {
-            App->renderer->SetSelectedGameObject(clone);
+            App->scene->SetSelectedGameObject(clone);
         }
         LOG("[Hierarchy] Duplicated GameObject '%s'", clone->GetName().c_str());
         pendingDuplicateTarget = nullptr;
@@ -544,14 +545,14 @@ void ModuleEditor::ProcessPendingActions()
             {
                 cloneTrans->position += glm::vec3(1.0f, 0.0f, 1.0f);
             }
-            if (!targetParent && App && App->renderer)
+            if (!targetParent && App && App->scene)
             {
-                App->renderer->AddGameObject(clone, nullptr);
+                App->scene->AddGameObject(clone, nullptr);
             }
             ExecuteCommand(new CreateGameObjectCommand(clone, targetParent), false);
-            if (App && App->renderer)
+            if (App && App->scene)
             {
-                App->renderer->SetSelectedGameObject(clone);
+                App->scene->SetSelectedGameObject(clone);
             }
             LOG("[Hierarchy] Pasted GameObject '%s'", clone->GetName().c_str());
         }
@@ -647,7 +648,7 @@ void ModuleEditor::DrawMainMenuBar()
 
             ImGui::Separator();
 
-            GameObject* sel = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+            GameObject* sel = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
             bool hasSel = (sel != nullptr);
 
             if (ImGui::MenuItem("Cut", "Ctrl+X", false, hasSel))
@@ -829,9 +830,9 @@ void ModuleEditor::DrawHierarchyWindow()
         return;
     }
 
-    if (App && App->renderer)
+    if (App && App->scene)
     {
-        const auto& gos = App->renderer->GetGameObjects();
+        const auto& gos = App->scene->GetGameObjects();
         for (GameObject* go : gos)
         {
             DrawGameObjectNode(go);
@@ -866,7 +867,7 @@ void ModuleEditor::DrawHierarchyWindow()
             ImGui::EndMenu();
         }
         ImGui::Separator();
-        bool hasObjects = App && App->renderer && !App->renderer->GetGameObjects().empty();
+        bool hasObjects = App && App->scene && !App->scene->GetGameObjects().empty();
         if (ImGui::MenuItem("Clear Scene", "Ctrl+N", false, hasObjects))
         {
             ClearScene();
@@ -876,9 +877,9 @@ void ModuleEditor::DrawHierarchyWindow()
 
     if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0) && !ImGui::IsAnyItemHovered())
     {
-        if (App && App->renderer)
+        if (App && App->scene)
         {
-            App->renderer->SetSelectedGameObject(nullptr);
+            App->scene->SetSelectedGameObject(nullptr);
         }
     }
 
@@ -890,7 +891,7 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
     if (!go) return;
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_DefaultOpen;
-    if (App && App->renderer && go == App->renderer->GetSelectedGameObject())
+    if (App && App->scene && go == App->scene->GetSelectedGameObject())
         flags |= ImGuiTreeNodeFlags_Selected;
 
     if (go->GetChildren().empty())
@@ -899,17 +900,17 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
     bool nodeOpen = ImGui::TreeNodeEx(reinterpret_cast<void*>(go), flags, "%s", go->GetName().c_str());
     if (ImGui::IsItemClicked(0))
     {
-        if (App && App->renderer)
+        if (App && App->scene)
         {
-            App->renderer->SetSelectedGameObject(go);
+            App->scene->SetSelectedGameObject(go);
         }
     }
 
     if (ImGui::BeginPopupContextItem())
     {
-        if (App && App->renderer)
+        if (App && App->scene)
         {
-            App->renderer->SetSelectedGameObject(go);
+            App->scene->SetSelectedGameObject(go);
         }
 
         if (ImGui::MenuItem("Copy", "Ctrl+C"))
@@ -973,7 +974,7 @@ void ModuleEditor::DrawInspectorWindow()
         return;
     }
 
-    GameObject* selected = (App && App->renderer) ? App->renderer->GetSelectedGameObject() : nullptr;
+    GameObject* selected = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
 
     if (selected)
     {
@@ -1521,8 +1522,8 @@ void ModuleEditor::DrawConfigurationWindow()
                 if (t) applyToTex(t->GetTextureID());
                 for (auto* child : go->GetChildren()) walk(child);
             };
-            if (App && App->renderer)
-                for (auto* go : App->renderer->GetGameObjects()) walk(go);
+            if (App && App->scene)
+                for (auto* go : App->scene->GetGameObjects()) walk(go);
         }
 
         ImGui::Separator();
@@ -1542,8 +1543,8 @@ void ModuleEditor::DrawConfigurationWindow()
             }
             for (auto* child : go->GetChildren()) countWalk(child);
         };
-        if (App && App->renderer)
-            for (auto* go : App->renderer->GetGameObjects()) countWalk(go);
+        if (App && App->scene)
+            for (auto* go : App->scene->GetGameObjects()) countWalk(go);
         if (count == 0)
             ImGui::TextDisabled("No textures loaded.");
     }
