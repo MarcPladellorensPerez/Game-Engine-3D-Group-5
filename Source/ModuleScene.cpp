@@ -225,10 +225,6 @@ GameObject* ModuleScene::LoadModel(const std::string& path)
         {
             newObj = Model::LoadFromCustomModel(customModelFile);
         }
-        else
-        {
-            newObj = Model::LoadToGameObject(path);
-        }
     }
 
     if (!newObj)

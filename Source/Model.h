@@ -1,15 +1,20 @@
 #pragma once
-#include "Metadata.h"
 #include <string>
 
 class GameObject;
+struct MeshImportOptions;
 
-namespace Model
+class Model
 {
-    GameObject* LoadToGameObject(const std::string& path, GameObject* parent = nullptr);
-    bool ExportToCustomFormat(const std::string& sourceModelPath,
-                              const std::string& outputDir,
-                              std::string& outModelFile,
-                              const MeshImportOptions& options = MeshImportOptions());
-    GameObject* LoadFromCustomModel(const std::string& customModelPath, GameObject* parent = nullptr);
-}
+public:
+    static bool ExportToCustomFormat(const std::string& sourceModelPath,
+                                     const std::string& outputDir,
+                                     std::string& outModelFile,
+                                     const MeshImportOptions& options);
+
+    static bool ExportToCustomFormat(const std::string& sourceModelPath,
+                                     const std::string& outputDir,
+                                     std::string& outModelFile);
+
+    static GameObject* LoadFromCustomModel(const std::string& customModelPath, GameObject* parent = nullptr);
+};
