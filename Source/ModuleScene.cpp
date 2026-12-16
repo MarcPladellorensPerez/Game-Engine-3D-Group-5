@@ -54,8 +54,8 @@ bool ModuleScene::Init()
 {
     LOG("Creating scene");
 
-    // Baker_house loaded automatically at startup
-    LoadModel("assets/BakerHouse.fbx");
+    // Street environment loaded automatically at startup
+    LoadModel("assets/Street/Street environment_V01.FBX");
 
     return true;
 }

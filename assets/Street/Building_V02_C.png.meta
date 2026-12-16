@@ -1,0 +1,22 @@
+{
+    "uid": 11181781186402924243,
+    "type": 1,
+    "assetPath": "assets/Street/Building_V02_C.png",
+    "lastModified": 1797428967,
+    "optionsHash": 5683148574755214253,
+    "textureOptions": {
+        "flipY": false,
+        "flipX": false,
+        "filterMode": 0,
+        "wrapMode": 0
+    },
+    "meshOptions": {
+        "globalScale": 1.0,
+        "ignoreCameras": true,
+        "ignoreLights": true,
+        "axisConversion": 0
+    },
+    "generatedFiles": [
+        "Library/Textures/Building_V02_C.ctex"
+    ]
+}

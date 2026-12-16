@@ -29,8 +29,8 @@ bool ModuleCamera::Init()
 
 void ModuleCamera::Reset()
 {
-    Position = glm::vec3(8.0f, 6.0f, 12.0f);
-    Reference = glm::vec3(0.0f, 2.0f, 0.0f);
+    Position = glm::vec3(0.0f, 18.0f, 55.0f);
+    Reference = glm::vec3(0.0f, 3.0f, 0.0f);
 
     fov = 45.0f;
     nearPlane = 0.1f;

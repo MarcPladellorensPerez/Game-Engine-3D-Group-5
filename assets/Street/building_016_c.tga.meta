@@ -1,0 +1,22 @@
+{
+    "uid": 7738703549461969295,
+    "type": 1,
+    "assetPath": "assets/Street/building_016_c.tga",
+    "lastModified": 1797428967,
+    "optionsHash": 5683148574755214253,
+    "textureOptions": {
+        "flipY": false,
+        "flipX": false,
+        "filterMode": 0,
+        "wrapMode": 0
+    },
+    "meshOptions": {
+        "globalScale": 1.0,
+        "ignoreCameras": true,
+        "ignoreLights": true,
+        "axisConversion": 0
+    },
+    "generatedFiles": [
+        "Library/Textures/building_016_c.ctex"
+    ]
+}

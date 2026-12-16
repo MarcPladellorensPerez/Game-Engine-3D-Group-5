@@ -364,15 +364,6 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
     importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
     unsigned int flags = aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GenNormals;
-    int removeFlags = 0;
-    if (effectiveOptions.ignoreCameras) removeFlags |= aiComponent_CAMERAS;
-    if (effectiveOptions.ignoreLights) removeFlags |= aiComponent_LIGHTS;
-    if (removeFlags != 0)
-    {
-        importer.SetPropertyInteger(AI_CONFIG_PP_RVC_FLAGS, removeFlags);
-        flags |= aiProcess_RemoveComponent;
-    }
-
     const aiScene* scene = importer.ReadFile(sourceModelPath, flags);
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode)
     {
@@ -394,14 +385,18 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
     {
         for (unsigned int i = 0; i < scene->mNumCameras; ++i)
         {
-            ctx.ignoredNodeNames.insert(scene->mCameras[i]->mName.C_Str());
+            std::string camName = scene->mCameras[i]->mName.C_Str();
+            ctx.ignoredNodeNames.insert(camName);
+            ctx.ignoredNodeNames.insert(camName + ".Target");
         }
     }
     if (effectiveOptions.ignoreLights)
     {
         for (unsigned int i = 0; i < scene->mNumLights; ++i)
         {
-            ctx.ignoredNodeNames.insert(scene->mLights[i]->mName.C_Str());
+            std::string lightName = scene->mLights[i]->mName.C_Str();
+            ctx.ignoredNodeNames.insert(lightName);
+            ctx.ignoredNodeNames.insert(lightName + ".Target");
         }
     }
 
