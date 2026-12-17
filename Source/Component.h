@@ -9,7 +9,8 @@ class GameObject;
 enum class ComponentType {
     TRANSFORM = 0,
     MESH,
-    TEXTURE
+    TEXTURE,
+    CAMERA
 };
 
 class Component {

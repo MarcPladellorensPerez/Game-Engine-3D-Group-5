@@ -10,6 +10,7 @@
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
+#include "ComponentCamera.h"
 #include "EditorCommand.h"
 #include "ResourceManager.h"
 #include "Metadata.h"
@@ -802,6 +803,23 @@ GameObject* ModuleEditor::CreateEmptyGameObject(GameObject* parent)
     return go;
 }
 
+GameObject* ModuleEditor::CreateCameraGameObject(GameObject* parent)
+{
+    if (!App || !App->scene) return nullptr;
+    std::string name = "Camera " + std::to_string(App->scene->GetGameObjects().size() + 1);
+    GameObject* go = App->scene->CreateGameObject(name, parent);
+    if (go)
+    {
+        ComponentCamera* cam = static_cast<ComponentCamera*>(go->CreateComponent(ComponentType::CAMERA));
+        if (cam && App->camera)
+        {
+            cam->SetAspectRatio(App->camera->GetAspectRatio());
+        }
+        ExecuteCommand(new CreateGameObjectCommand(go, parent), false);
+    }
+    return go;
+}
+
 void ModuleEditor::ProcessPendingActions()
 {
     if (pendingDeleteTarget)
@@ -1026,6 +1044,7 @@ void ModuleEditor::DrawMainMenuBar()
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Empty GameObject")) CreateEmptyGameObject();
+            if (ImGui::MenuItem("Camera")) CreateCameraGameObject();
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("View"))
@@ -1226,6 +1245,10 @@ void ModuleEditor::DrawHierarchyWindow()
         {
             CreateEmptyGameObject(nullptr);
         }
+        if (ImGui::MenuItem("Create Camera"))
+        {
+            CreateCameraGameObject(nullptr);
+        }
         if (ImGui::BeginMenu("Create 3D Object"))
         {
             if (ImGui::MenuItem("Cube")) CreatePrimitive("Cube", nullptr);
@@ -1330,6 +1353,10 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
         if (ImGui::MenuItem("Create Empty Child"))
         {
             CreateEmptyGameObject(go);
+        }
+        if (ImGui::MenuItem("Create Camera Child"))
+        {
+            CreateCameraGameObject(go);
         }
         if (ImGui::BeginMenu("Create 3D Object"))
         {
@@ -1521,6 +1548,62 @@ void ModuleEditor::DrawInspectorWindow()
             ImGui::PopStyleColor();
         }
 
+        ComponentCamera* compCam = selected->GetComponent<ComponentCamera>();
+        if (compCam && ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            float vFov = compCam->GetVerticalFOV();
+            if (ImGui::SliderFloat("Vertical FOV", &vFov, 5.0f, 160.0f, "%.1f deg"))
+            {
+                compCam->SetVerticalFOV(vFov);
+            }
+            ImGui::Text("Horizontal FOV (HOR+): %.1f deg", compCam->GetHorizontalFOV());
+
+            float nearP = compCam->GetNearPlane();
+            float farP = compCam->GetFarPlane();
+            if (ImGui::DragFloat("Near Plane", &nearP, 0.05f, 0.01f, 100.0f))
+            {
+                compCam->SetPlanes(nearP, farP);
+            }
+            if (ImGui::DragFloat("Far Plane", &farP, 1.0f, 0.2f, 5000.0f))
+            {
+                compCam->SetPlanes(nearP, farP);
+            }
+            ImGui::Text("Aspect Ratio: %.3f", compCam->GetAspectRatio());
+
+            glm::vec4 bg = compCam->GetBackgroundColor();
+            if (ImGui::ColorEdit4("Background Color", &bg.x))
+            {
+                compCam->SetBackgroundColor(bg);
+            }
+
+            bool isMain = compCam->IsMainCamera();
+            if (ImGui::Checkbox("Main Camera", &isMain))
+            {
+                if (isMain && App && App->scene)
+                {
+                    std::function<void(GameObject*)> clearMain = [&](GameObject* go) {
+                        if (!go) return;
+                        if (ComponentCamera* other = go->GetComponent<ComponentCamera>())
+                        {
+                            other->SetMainCamera(false);
+                        }
+                        for (GameObject* child : go->GetChildren()) clearMain(child);
+                    };
+                    for (GameObject* rootGo : App->scene->GetGameObjects()) clearMain(rootGo);
+                }
+                compCam->SetMainCamera(isMain);
+            }
+
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.2f, 0.2f, 0.8f));
+            if (ImGui::Button("Remove Camera Component"))
+            {
+                selected->RemoveComponent(compCam);
+                compCam = nullptr;
+            }
+            ImGui::PopStyleColor();
+        }
+
         ImGui::Spacing();
         ImGui::Separator();
         if (ImGui::Button("Add Component...", ImVec2(-1, 0)))
@@ -1531,6 +1614,7 @@ void ModuleEditor::DrawInspectorWindow()
         {
             bool hasMesh = (compMesh != nullptr);
             bool hasTex = (compTex != nullptr);
+            bool hasCam = (compCam != nullptr);
 
             if (ImGui::BeginMenu("Mesh Component", !hasMesh))
             {
@@ -1569,6 +1653,14 @@ void ModuleEditor::DrawInspectorWindow()
             if (ImGui::MenuItem("Texture Component", nullptr, false, !hasTex))
             {
                 selected->CreateComponent(ComponentType::TEXTURE);
+            }
+            if (ImGui::MenuItem("Camera Component", nullptr, false, !hasCam))
+            {
+                ComponentCamera* newCam = static_cast<ComponentCamera*>(selected->CreateComponent(ComponentType::CAMERA));
+                if (newCam && App && App->camera)
+                {
+                    newCam->SetAspectRatio(App->camera->GetAspectRatio());
+                }
             }
             ImGui::EndPopup();
         }
@@ -1790,7 +1882,14 @@ void ModuleEditor::DrawConfigurationWindow()
             }
 
             ImGui::Separator();
-            ImGui::ColorEdit4("Clear Color", App->renderer->clearColor);
+            if (ImGui::ColorEdit4("Clear Color", App->renderer->clearColor) && App && App->camera)
+            {
+                App->camera->SetBackgroundColor(glm::vec4(
+                    App->renderer->clearColor[0],
+                    App->renderer->clearColor[1],
+                    App->renderer->clearColor[2],
+                    App->renderer->clearColor[3]));
+            }
         }
     }
 

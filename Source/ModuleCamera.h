@@ -1,6 +1,9 @@
 #pragma once
 #include "Module.h"
 #include <glm/glm.hpp>
+#include <memory>
+
+class ComponentCamera;
 
 class ModuleCamera : public Module
 {
@@ -12,8 +15,11 @@ public:
     UpdateStatus Update() override;
     bool CleanUp() override;
 
-    glm::mat4 GetViewMatrix() const { return ViewMatrix; }
-    glm::mat4 GetProjectionMatrix() const { return ProjectionMatrix; }
+    glm::mat4 GetViewMatrix() const;
+    glm::mat4 GetProjectionMatrix() const;
+
+    ComponentCamera& GetEditorCamera() { return *editorCamera; }
+    const ComponentCamera& GetEditorCamera() const { return *editorCamera; }
 
     void LookAt(const glm::vec3& target);
     void Focus(const glm::vec3& target, float distance = 14.0f);
@@ -25,13 +31,16 @@ public:
     void SetFOV(float fovDeg);
     void SetPlanes(float nearP, float farP);
     void SetAspectRatio(float aspect);
+    void SetBackgroundColor(const glm::vec4& color);
 
-    float GetFOV() const { return fov; }
-    float GetNearPlane() const { return nearPlane; }
-    float GetFarPlane() const { return farPlane; }
+    float GetFOV() const;
+    float GetHorizontalFOV() const;
+    float GetNearPlane() const;
+    float GetFarPlane() const;
     float GetYaw() const { return yaw; }
     float GetPitch() const { return pitch; }
-    float GetAspectRatio() const { return aspectRatio; }
+    float GetAspectRatio() const;
+    const glm::vec4& GetBackgroundColor() const;
 
     bool IsFreeLooking() const { return isFreeLooking; }
     bool IsOrbiting() const { return isOrbiting; }
@@ -56,17 +65,11 @@ public:
     bool invertX = false;
     bool invertY = false;
 
-    float fov = 45.0f;
-    float nearPlane = 0.1f;
-    float farPlane = 500.0f;
-    float aspectRatio = 1.777f;
-
 private:
     void RecalculateVectorsFromAngles();
     void RecalculateAnglesFromVectors();
 
-    glm::mat4 ViewMatrix = glm::mat4(1.0f);
-    glm::mat4 ProjectionMatrix = glm::mat4(1.0f);
+    std::unique_ptr<ComponentCamera> editorCamera;
 
     float yaw = -90.0f;
     float pitch = 0.0f;

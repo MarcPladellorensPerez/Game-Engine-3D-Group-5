@@ -393,7 +393,16 @@ UpdateStatus ModuleRender::PreUpdate()
 {
     BindSceneFBO();
 
-    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    glm::vec4 bg(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    if (App && App->camera)
+    {
+        bg = App->camera->GetBackgroundColor();
+        clearColor[0] = bg.r;
+        clearColor[1] = bg.g;
+        clearColor[2] = bg.b;
+        clearColor[3] = bg.a;
+    }
+    glClearColor(bg.r, bg.g, bg.b, bg.a);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     if (depthTest)

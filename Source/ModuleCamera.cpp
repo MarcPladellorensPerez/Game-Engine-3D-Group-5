@@ -1,17 +1,17 @@
 #include "ModuleCamera.h"
 #include "Application.h"
 #include "ModuleWindow.h"
-#include "GameObject.h"
 #include "ModuleScene.h"
-#include "ModuleTime.h"
 #include "ModuleEditor.h"
+#include "GameObject.h"
 #include "ComponentTransform.h"
+#include "ComponentCamera.h"
 #include <SDL3/SDL.h>
-#include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
  
 ModuleCamera::ModuleCamera()
+    : editorCamera(std::make_unique<ComponentCamera>(nullptr))
 {
     Reset();
 }
@@ -32,9 +32,9 @@ void ModuleCamera::Reset()
     Position = glm::vec3(0.0f, 18.0f, 55.0f);
     Reference = glm::vec3(0.0f, 3.0f, 0.0f);
 
-    fov = 45.0f;
-    nearPlane = 0.1f;
-    farPlane = 500.0f;
+    editorCamera->SetVerticalFOV(45.0f);
+    editorCamera->SetPlanes(0.1f, 500.0f);
+    editorCamera->SetBackgroundColor(glm::vec4(0.15f, 0.15f, 0.15f, 1.0f));
     speed = 8.0f;
     sprintMultiplier = 2.5f;
     sensitivity = 0.15f;
@@ -45,11 +45,11 @@ void ModuleCamera::Reset()
 
     if (App && App->window && App->window->GetHeight() > 0)
     {
-        aspectRatio = static_cast<float>(App->window->GetWidth()) / static_cast<float>(App->window->GetHeight());
+        editorCamera->SetAspectRatio(static_cast<float>(App->window->GetWidth()) / static_cast<float>(App->window->GetHeight()));
     }
     else
     {
-        aspectRatio = 1280.0f / 720.0f;
+        editorCamera->SetAspectRatio(1280.0f / 720.0f);
     }
 
     CalculateProjectionMatrix();
@@ -110,14 +110,24 @@ void ModuleCamera::FocusOnModel()
     LOG("Camera focused on model at (%.1f, %.1f, %.1f)", target.x, target.y, target.z);
 }
 
+glm::mat4 ModuleCamera::GetViewMatrix() const
+{
+    return editorCamera->GetViewMatrix();
+}
+
+glm::mat4 ModuleCamera::GetProjectionMatrix() const
+{
+    return editorCamera->GetProjectionMatrix();
+}
+
 void ModuleCamera::CalculateViewMatrix()
 {
-    ViewMatrix = glm::lookAt(Position, Position + Front, Up);
+    editorCamera->SetViewMatrix(glm::lookAt(Position, Position + Front, Up));
 }
 
 void ModuleCamera::CalculateProjectionMatrix()
 {
-    ProjectionMatrix = glm::perspective(glm::radians(fov), aspectRatio, nearPlane, farPlane);
+    editorCamera->GetProjectionMatrix();
 }
 
 void ModuleCamera::RecalculateAnglesFromVectors()
@@ -151,30 +161,66 @@ void ModuleCamera::SetReference(const glm::vec3& ref)
 
 void ModuleCamera::SetFOV(float fovDeg)
 {
-    fov = glm::clamp(fovDeg, 5.0f, 160.0f);
-    CalculateProjectionMatrix();
+    editorCamera->SetVerticalFOV(fovDeg);
 }
 
 void ModuleCamera::SetPlanes(float nearP, float farP)
 {
-    nearPlane = glm::max(nearP, 0.01f);
-    farPlane = glm::max(farP, nearPlane + 1.0f);
-    CalculateProjectionMatrix();
+    editorCamera->SetPlanes(nearP, farP);
 }
 
 void ModuleCamera::SetAspectRatio(float aspect)
 {
-    if (aspect > 0.0f)
-    {
-        aspectRatio = aspect;
-        CalculateProjectionMatrix();
-    }
+    editorCamera->SetAspectRatio(aspect);
+}
+
+void ModuleCamera::SetBackgroundColor(const glm::vec4& color)
+{
+    editorCamera->SetBackgroundColor(color);
+}
+
+float ModuleCamera::GetFOV() const
+{
+    return editorCamera->GetVerticalFOV();
+}
+
+float ModuleCamera::GetHorizontalFOV() const
+{
+    return editorCamera->GetHorizontalFOV();
+}
+
+float ModuleCamera::GetNearPlane() const
+{
+    return editorCamera->GetNearPlane();
+}
+
+float ModuleCamera::GetFarPlane() const
+{
+    return editorCamera->GetFarPlane();
+}
+
+float ModuleCamera::GetAspectRatio() const
+{
+    return editorCamera->GetAspectRatio();
+}
+
+const glm::vec4& ModuleCamera::GetBackgroundColor() const
+{
+    return editorCamera->GetBackgroundColor();
 }
 
 UpdateStatus ModuleCamera::Update()
 {
-    // The editor camera uses the real clock so it still moves while the game is paused
-    const float deltaTime = (App && App->time) ? (std::max)(App->time->GetRealDeltaTime(), 0.0001f) : 0.016f;
+    static uint64_t lastCounter = 0;
+    uint64_t nowCounter = SDL_GetPerformanceCounter();
+    uint64_t freq = SDL_GetPerformanceFrequency();
+    float deltaTime = 0.016f;
+    if (lastCounter != 0)
+    {
+        deltaTime = static_cast<float>(nowCounter - lastCounter) / static_cast<float>(freq);
+        deltaTime = glm::clamp(deltaTime, 0.0001f, 0.1f);
+    }
+    lastCounter = nowCounter;
 
     if (App && App->window && (!App->editor || !App->editor->IsSceneWindowOpen()))
     {
@@ -183,11 +229,7 @@ UpdateStatus ModuleCamera::Update()
         if (w > 0 && h > 0)
         {
             float currentAspect = static_cast<float>(w) / static_cast<float>(h);
-            if (glm::abs(currentAspect - aspectRatio) > 0.001f)
-            {
-                aspectRatio = currentAspect;
-                CalculateProjectionMatrix();
-            }
+            editorCamera->SetAspectRatio(currentAspect);
         }
     }
 

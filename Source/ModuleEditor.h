@@ -42,6 +42,7 @@ public:
     void CutSelectedGameObject();
     GameObject* CreatePrimitive(const std::string& type, GameObject* parent = nullptr);
     GameObject* CreateEmptyGameObject(GameObject* parent = nullptr);
+    GameObject* CreateCameraGameObject(GameObject* parent = nullptr);
 
     // Drag & Drop / Model Import
     enum class DragDropAction { Ask, Replace, Add };

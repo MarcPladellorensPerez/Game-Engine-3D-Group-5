@@ -2,6 +2,7 @@
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
+#include "ComponentCamera.h"
 #include "Metadata.h"
 #include <glad/glad.h>
 #include <algorithm>
@@ -187,6 +188,20 @@ GameObject* GameObject::Clone(GameObject* newParent, bool appendCopySuffix, bool
         }
     }
 
+    ComponentCamera* srcCamera = GetComponent<ComponentCamera>();
+    if (srcCamera)
+    {
+        ComponentCamera* copyCamera = static_cast<ComponentCamera*>(copy->CreateComponent(ComponentType::CAMERA));
+        if (copyCamera)
+        {
+            copyCamera->SetVerticalFOV(srcCamera->GetVerticalFOV());
+            copyCamera->SetPlanes(srcCamera->GetNearPlane(), srcCamera->GetFarPlane());
+            copyCamera->SetAspectRatio(srcCamera->GetAspectRatio());
+            copyCamera->SetBackgroundColor(srcCamera->GetBackgroundColor());
+            copyCamera->SetMainCamera(false);
+        }
+    }
+
     for (GameObject* child : children)
     {
         if (child)
@@ -257,6 +272,12 @@ Component* GameObject::CreateComponent(ComponentType type)
         if (!GetComponent<ComponentTexture>())
         {
             newComp = new ComponentTexture(this);
+        }
+        break;
+    case ComponentType::CAMERA:
+        if (!GetComponent<ComponentCamera>())
+        {
+            newComp = new ComponentCamera(this);
         }
         break;
     }
