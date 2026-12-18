@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <cstdint>
 #include <glm/glm.hpp>
 #include "Vertex.h"
 
@@ -9,8 +10,8 @@ struct CustomModelNode {
     glm::vec3 position{0.0f};
     glm::vec3 rotationEuler{0.0f};
     glm::vec3 scale{1.0f};
-    std::string meshFile;       // Relative path or file name in Library/Meshes/
-    std::string textureFile;    // Relative path or file name in Library/Textures/
+    uint64_t meshUID = 0;
+    uint64_t textureUID = 0;
     std::vector<CustomModelNode> children;
 };
 

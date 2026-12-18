@@ -38,6 +38,7 @@ public:
     void SetDeferredResourceUID(uint64_t uid, const std::string& name);
     void ReleaseResourceReference();
     void AcquireResourceReference();
+    void SyncWithResource();
     uint64_t GetMeshUID() const { return meshUID; }
 
     std::string meshName = "Mesh";

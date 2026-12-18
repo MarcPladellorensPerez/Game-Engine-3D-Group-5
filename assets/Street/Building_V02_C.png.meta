@@ -2,7 +2,6 @@
     "uid": 11181781186402924243,
     "type": 1,
     "assetPath": "assets/Street/Building_V02_C.png",
-    "lastModified": 1797428967,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,7 +15,9 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [],
+    "textures": [],
     "generatedFiles": [
-        "Library/Textures/Building_V02_C.ctex"
+        "Library/Textures/11181781186402924243.ctex"
     ]
 }

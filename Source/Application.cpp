@@ -3,9 +3,9 @@
 #include "ModuleWindow.h"
 #include "ModuleCamera.h"
 #include "ModuleRender.h"
+#include "ModuleResources.h"
 #include "ModuleScene.h"
 #include "ModuleEditor.h"
-#include "Metadata.h"
 #include <vector>
 #include <string>
 #include <cstdio>
@@ -46,6 +46,7 @@ Application::Application()
     window = new ModuleWindow();
     camera = new ModuleCamera();
     renderer = new ModuleRender();
+    resources = new ModuleResources();
     scene = new ModuleScene();
     editor = new ModuleEditor();
 
@@ -54,6 +55,7 @@ Application::Application()
     modules.push_back(window);
     modules.push_back(camera);
     modules.push_back(renderer);
+    modules.push_back(resources);
     modules.push_back(scene);
     modules.push_back(editor);
 }
@@ -75,13 +77,11 @@ bool Application::Init()
         return false;
     }
 
-    // Scan assets and sync Library before scene/models are loaded
-    MetaManager::ScanAssetsAndSyncLibrary("assets", "Library");
-
     for (Module* module : modules)
     {
         if (!module->Init()) return false;
     }
+
 
     return true;
 }

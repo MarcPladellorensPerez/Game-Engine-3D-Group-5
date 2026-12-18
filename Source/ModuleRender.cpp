@@ -7,7 +7,6 @@
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
-#include "ResourceManager.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 // Fallback shader sources
@@ -481,8 +480,6 @@ bool ModuleRender::CleanUp()
         delete defaultShader;
         defaultShader = nullptr;
     }
-
-    ResourceManager::Instance().CleanUp();
 
     if (context != nullptr)
     {

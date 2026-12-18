@@ -3,7 +3,8 @@
 #endif
 #include "ComponentMesh.h"
 #include "CustomFormat.h"
-#include "ResourceManager.h"
+#include "Application.h"
+#include "ModuleResources.h"
 #include <glad/glad.h>
 #include <cmath>
 #include "Globals.h"
@@ -30,9 +31,9 @@ void ComponentMesh::CleanUp()
 {
     if (meshUID != 0)
     {
-        if (hasResourceRef)
+        if (hasResourceRef && App && App->resources)
         {
-            ResourceManager::Instance().ReleaseMesh(meshUID);
+            App->resources->ReleaseResource(meshUID);
             hasResourceRef = false;
         }
         meshUID = 0;
@@ -63,7 +64,8 @@ void ComponentMesh::SetResourceMesh(uint64_t uid)
 {
     if (meshUID == uid && uid != 0 && hasResourceRef) return;
     CleanUp();
-    ResourceMesh* res = ResourceManager::Instance().RequestMesh(uid);
+    if (!App || !App->resources) return;
+    ResourceMesh* res = App->resources->RequestMesh(uid);
     if (res)
     {
         meshUID = res->uid;
@@ -82,21 +84,12 @@ void ComponentMesh::SetResourceMesh(uint64_t uid)
 
 void ComponentMesh::SetResourceMesh(const std::string& libraryPath)
 {
-    CleanUp();
-    ResourceMesh* res = ResourceManager::Instance().RequestMeshByPath(libraryPath);
-    if (res)
+    if (!App || !App->resources) return;
+    uint64_t uid = App->resources->FindUIDByLibraryPath(libraryPath);
+    if (uid == 0) uid = App->resources->FindUIDByAssetPath(libraryPath);
+    if (uid != 0)
     {
-        meshUID = res->uid;
-        hasResourceRef = true;
-        meshName = res->name;
-        aabbMin = res->aabbMin;
-        aabbMax = res->aabbMax;
-        VAO = res->VAO;
-        VBO = res->VBO;
-        EBO = res->EBO;
-        vertices = res->vertices;
-        indices = res->indices;
-        GenerateNormalsBuffers();
+        SetResourceMesh(uid);
     }
 }
 
@@ -110,9 +103,9 @@ void ComponentMesh::SetDeferredResourceUID(uint64_t uid, const std::string& name
 
 void ComponentMesh::ReleaseResourceReference()
 {
-    if (meshUID != 0 && hasResourceRef)
+    if (meshUID != 0 && hasResourceRef && App && App->resources)
     {
-        ResourceManager::Instance().ReleaseMesh(meshUID);
+        App->resources->ReleaseResource(meshUID);
         hasResourceRef = false;
         VAO = 0;
         VBO = 0;
@@ -122,9 +115,9 @@ void ComponentMesh::ReleaseResourceReference()
 
 void ComponentMesh::AcquireResourceReference()
 {
-    if (meshUID != 0 && !hasResourceRef)
+    if (meshUID != 0 && !hasResourceRef && App && App->resources)
     {
-        ResourceMesh* res = ResourceManager::Instance().RequestMesh(meshUID);
+        ResourceMesh* res = App->resources->RequestMesh(meshUID);
         if (res)
         {
             hasResourceRef = true;
@@ -136,10 +129,40 @@ void ComponentMesh::AcquireResourceReference()
             EBO = res->EBO;
             vertices = res->vertices;
             indices = res->indices;
-            if (vertexNormalsVAO == 0 && faceNormalsVAO == 0)
-            {
-                GenerateNormalsBuffers();
-            }
+            if (vertexNormalsVAO != 0) { glDeleteVertexArrays(1, &vertexNormalsVAO); vertexNormalsVAO = 0; }
+            if (vertexNormalsVBO != 0) { glDeleteBuffers(1, &vertexNormalsVBO); vertexNormalsVBO = 0; }
+            if (faceNormalsVAO != 0) { glDeleteVertexArrays(1, &faceNormalsVAO); faceNormalsVAO = 0; }
+            if (faceNormalsVBO != 0) { glDeleteBuffers(1, &faceNormalsVBO); faceNormalsVBO = 0; }
+            vertexNormalsCount = 0;
+            faceNormalsCount = 0;
+            GenerateNormalsBuffers();
+        }
+    }
+}
+
+void ComponentMesh::SyncWithResource()
+{
+    if (meshUID != 0 && hasResourceRef && App && App->resources)
+    {
+        Resource* base = App->resources->GetResource(meshUID);
+        if (base && base->type == ResourceType::MESH && base->isLoaded)
+        {
+            ResourceMesh* res = static_cast<ResourceMesh*>(base);
+            meshName = res->name;
+            aabbMin = res->aabbMin;
+            aabbMax = res->aabbMax;
+            VAO = res->VAO;
+            VBO = res->VBO;
+            EBO = res->EBO;
+            vertices = res->vertices;
+            indices = res->indices;
+            if (vertexNormalsVAO != 0) { glDeleteVertexArrays(1, &vertexNormalsVAO); vertexNormalsVAO = 0; }
+            if (vertexNormalsVBO != 0) { glDeleteBuffers(1, &vertexNormalsVBO); vertexNormalsVBO = 0; }
+            if (faceNormalsVAO != 0) { glDeleteVertexArrays(1, &faceNormalsVAO); faceNormalsVAO = 0; }
+            if (faceNormalsVBO != 0) { glDeleteBuffers(1, &faceNormalsVBO); faceNormalsVBO = 0; }
+            vertexNormalsCount = 0;
+            faceNormalsCount = 0;
+            GenerateNormalsBuffers();
         }
     }
 }

@@ -2,7 +2,6 @@
     "uid": 10427715560542436130,
     "type": 2,
     "assetPath": "assets/SciFiWall.fbx",
-    "lastModified": 1793532752,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,12 +15,30 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [
+        {
+            "name": "SciFiWall_Wall_0",
+            "uid": 4730436207956837972
+        },
+        {
+            "name": "SciFiWall_Tube1_1",
+            "uid": 7158806944984880472
+        },
+        {
+            "name": "SciFiWall_Tube2_2",
+            "uid": 58685465000600997
+        },
+        {
+            "name": "SciFiWall_Tube3_3",
+            "uid": 3373926243436634535
+        }
+    ],
+    "textures": [],
     "generatedFiles": [
-        "Library/Models/SciFiWall.cmodel",
-        "Library/Meshes/SciFiWall_Wall_0.cmesh",
-        "Library/Textures/SciFiWall.ctex",
-        "Library/Meshes/SciFiWall_Tube1_1.cmesh",
-        "Library/Meshes/SciFiWall_Tube2_2.cmesh",
-        "Library/Meshes/SciFiWall_Tube3_3.cmesh"
+        "Library/Models/10427715560542436130.cmodel",
+        "Library/Meshes/4730436207956837972.cmesh",
+        "Library/Meshes/7158806944984880472.cmesh",
+        "Library/Meshes/58685465000600997.cmesh",
+        "Library/Meshes/3373926243436634535.cmesh"
     ]
 }

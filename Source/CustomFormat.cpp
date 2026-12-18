@@ -7,6 +7,7 @@ static const char MESH_MAGIC[4] = {'C', 'M', 'S', 'H'};
 static const char TEX_MAGIC[4]  = {'C', 'T', 'E', 'X'};
 static const char MDL_MAGIC[4]  = {'C', 'M', 'D', 'L'};
 static const uint32_t FORMAT_VERSION = 1;
+static const uint32_t MDL_FORMAT_VERSION = 2;
 
 static void WriteString(std::ofstream& stream, const std::string& str)
 {
@@ -36,8 +37,8 @@ static void WriteNode(std::ofstream& stream, const CustomModelNode& node)
     stream.write(reinterpret_cast<const char*>(&node.position), sizeof(glm::vec3));
     stream.write(reinterpret_cast<const char*>(&node.rotationEuler), sizeof(glm::vec3));
     stream.write(reinterpret_cast<const char*>(&node.scale), sizeof(glm::vec3));
-    WriteString(stream, node.meshFile);
-    WriteString(stream, node.textureFile);
+    stream.write(reinterpret_cast<const char*>(&node.meshUID), sizeof(uint64_t));
+    stream.write(reinterpret_cast<const char*>(&node.textureUID), sizeof(uint64_t));
 
     uint32_t childCount = static_cast<uint32_t>(node.children.size());
     stream.write(reinterpret_cast<const char*>(&childCount), sizeof(childCount));
@@ -53,8 +54,8 @@ static bool ReadNode(std::ifstream& stream, CustomModelNode& node)
     if (!stream.read(reinterpret_cast<char*>(&node.position), sizeof(glm::vec3))) return false;
     if (!stream.read(reinterpret_cast<char*>(&node.rotationEuler), sizeof(glm::vec3))) return false;
     if (!stream.read(reinterpret_cast<char*>(&node.scale), sizeof(glm::vec3))) return false;
-    if (!ReadString(stream, node.meshFile)) return false;
-    if (!ReadString(stream, node.textureFile)) return false;
+    if (!stream.read(reinterpret_cast<char*>(&node.meshUID), sizeof(uint64_t))) return false;
+    if (!stream.read(reinterpret_cast<char*>(&node.textureUID), sizeof(uint64_t))) return false;
 
     uint32_t childCount = 0;
     if (!stream.read(reinterpret_cast<char*>(&childCount), sizeof(childCount))) return false;
@@ -280,7 +281,7 @@ bool CustomFormat::SaveModel(const std::string& filePath, const CustomModelNode&
     }
 
     stream.write(MDL_MAGIC, 4);
-    stream.write(reinterpret_cast<const char*>(&FORMAT_VERSION), sizeof(FORMAT_VERSION));
+    stream.write(reinterpret_cast<const char*>(&MDL_FORMAT_VERSION), sizeof(MDL_FORMAT_VERSION));
 
     WriteNode(stream, rootNode);
     return true;
@@ -305,7 +306,7 @@ bool CustomFormat::LoadModel(const std::string& filePath, CustomModelNode& outRo
 
     uint32_t version = 0;
     stream.read(reinterpret_cast<char*>(&version), sizeof(version));
-    if (version != FORMAT_VERSION)
+    if (version != MDL_FORMAT_VERSION)
     {
         LOG("[CustomFormat] Unsupported model format version: %u", version);
         return false;

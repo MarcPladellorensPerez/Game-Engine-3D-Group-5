@@ -19,6 +19,7 @@ public:
     void SetDeferredResourceUID(uint64_t uid, const std::string& texPath, int w, int h, int ch);
     void ReleaseResourceReference();
     void AcquireResourceReference();
+    void SyncWithResource();
     uint64_t GetTextureUID() const { return textureUID; }
     void CleanUp() override;
 

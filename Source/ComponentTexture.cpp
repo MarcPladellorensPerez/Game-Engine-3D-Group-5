@@ -1,6 +1,7 @@
 #include "ComponentTexture.h"
 #include "CustomFormat.h"
-#include "ResourceManager.h"
+#include "Application.h"
+#include "ModuleResources.h"
 #include "Globals.h"
 #include <glad/glad.h>
 #include <IL/il.h>
@@ -35,9 +36,9 @@ void ComponentTexture::CleanUp()
 {
     if (textureUID != 0)
     {
-        if (hasResourceRef)
+        if (hasResourceRef && App && App->resources)
         {
-            ResourceManager::Instance().ReleaseTexture(textureUID);
+            App->resources->ReleaseResource(textureUID);
             hasResourceRef = false;
         }
         textureUID = 0;
@@ -55,7 +56,8 @@ void ComponentTexture::SetResourceTexture(uint64_t uid)
 {
     if (textureUID == uid && uid != 0 && hasResourceRef) return;
     CleanUp();
-    ResourceTexture* res = ResourceManager::Instance().RequestTexture(uid);
+    if (!App || !App->resources) return;
+    ResourceTexture* res = App->resources->RequestTexture(uid);
     if (res)
     {
         textureUID = res->uid;
@@ -70,17 +72,12 @@ void ComponentTexture::SetResourceTexture(uint64_t uid)
 
 void ComponentTexture::SetResourceTexture(const std::string& libraryOrAssetPath)
 {
-    CleanUp();
-    ResourceTexture* res = ResourceManager::Instance().RequestTextureByPath(libraryOrAssetPath);
-    if (res)
+    if (!App || !App->resources) return;
+    uint64_t uid = App->resources->FindUIDByLibraryPath(libraryOrAssetPath);
+    if (uid == 0) uid = App->resources->FindUIDByAssetPath(libraryOrAssetPath);
+    if (uid != 0)
     {
-        textureUID = res->uid;
-        hasResourceRef = true;
-        textureID = res->textureID;
-        width = res->width;
-        height = res->height;
-        channels = res->channels;
-        path = res->assetsPath.empty() ? res->libraryPath : res->assetsPath;
+        SetResourceTexture(uid);
     }
 }
 
@@ -97,9 +94,9 @@ void ComponentTexture::SetDeferredResourceUID(uint64_t uid, const std::string& t
 
 void ComponentTexture::ReleaseResourceReference()
 {
-    if (textureUID != 0 && hasResourceRef)
+    if (textureUID != 0 && hasResourceRef && App && App->resources)
     {
-        ResourceManager::Instance().ReleaseTexture(textureUID);
+        App->resources->ReleaseResource(textureUID);
         hasResourceRef = false;
         textureID = 0;
     }
@@ -107,12 +104,29 @@ void ComponentTexture::ReleaseResourceReference()
 
 void ComponentTexture::AcquireResourceReference()
 {
-    if (textureUID != 0 && !hasResourceRef)
+    if (textureUID != 0 && !hasResourceRef && App && App->resources)
     {
-        ResourceTexture* res = ResourceManager::Instance().RequestTexture(textureUID);
+        ResourceTexture* res = App->resources->RequestTexture(textureUID);
         if (res)
         {
             hasResourceRef = true;
+            textureID = res->textureID;
+            width = res->width;
+            height = res->height;
+            channels = res->channels;
+            path = res->assetsPath.empty() ? res->libraryPath : res->assetsPath;
+        }
+    }
+}
+
+void ComponentTexture::SyncWithResource()
+{
+    if (textureUID != 0 && hasResourceRef && App && App->resources)
+    {
+        Resource* base = App->resources->GetResource(textureUID);
+        if (base && base->type == ResourceType::TEXTURE && base->isLoaded)
+        {
+            ResourceTexture* res = static_cast<ResourceTexture*>(base);
             textureID = res->textureID;
             width = res->width;
             height = res->height;
@@ -146,24 +160,27 @@ bool ComponentTexture::LoadTexture(const std::string& filepath)
         }
     }
 
-    // Check ResourceManager cache first to reuse existing GPU texture and ref count
-    ResourceTexture* res = ResourceManager::Instance().RequestTextureByPath(finalPath);
-    if (res && res->textureID != 0)
+    uint64_t foundUid = (App && App->resources) ? App->resources->Find(finalPath) : 0;
+    if (foundUid != 0)
     {
-        CleanUp();
-        textureUID = res->uid;
-        hasResourceRef = true;
-        textureID = res->textureID;
-        width = res->width;
-        height = res->height;
-        channels = res->channels;
-        path = res->assetsPath.empty() ? res->libraryPath : res->assetsPath;
-        ownsTexture = false;
-        return true;
-    }
-    else if (res)
-    {
-        ResourceManager::Instance().ReleaseTexture(res->uid);
+        ResourceTexture* res = App->resources->RequestTexture(foundUid);
+        if (res && res->textureID != 0)
+        {
+            CleanUp();
+            textureUID = res->uid;
+            hasResourceRef = true;
+            textureID = res->textureID;
+            width = res->width;
+            height = res->height;
+            channels = res->channels;
+            path = res->assetsPath.empty() ? res->libraryPath : res->assetsPath;
+            ownsTexture = false;
+            return true;
+        }
+        else if (res)
+        {
+            App->resources->ReleaseResource(res->uid);
+        }
     }
 
     EnsureDevILInit();

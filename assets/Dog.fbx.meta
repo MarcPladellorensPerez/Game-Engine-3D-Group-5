@@ -2,7 +2,6 @@
     "uid": 6641351956988939295,
     "type": 2,
     "assetPath": "assets/Dog.fbx",
-    "lastModified": 1793532752,
     "optionsHash": 5683039922040615853,
     "textureOptions": {
         "flipY": false,
@@ -16,13 +15,35 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [
+        {
+            "name": "Dog_Scene_0",
+            "uid": 11963528730653419264
+        },
+        {
+            "name": "Dog_Scene_1",
+            "uid": 18420686451277355090
+        },
+        {
+            "name": "Dog_Scene_2",
+            "uid": 11853315568806371386
+        },
+        {
+            "name": "Dog_Scene_3",
+            "uid": 14675897653980772985
+        },
+        {
+            "name": "Dog_Scene_4",
+            "uid": 18077268220762008856
+        }
+    ],
+    "textures": [],
     "generatedFiles": [
-        "Library/Models/Dog.cmodel",
-        "Library/Meshes/Dog_Scene_0.cmesh",
-        "Library/Textures/colormap.ctex",
-        "Library/Meshes/Dog_Scene_1.cmesh",
-        "Library/Meshes/Dog_Scene_2.cmesh",
-        "Library/Meshes/Dog_Scene_3.cmesh",
-        "Library/Meshes/Dog_Scene_4.cmesh"
+        "Library/Models/6641351956988939295.cmodel",
+        "Library/Meshes/11963528730653419264.cmesh",
+        "Library/Meshes/18420686451277355090.cmesh",
+        "Library/Meshes/11853315568806371386.cmesh",
+        "Library/Meshes/14675897653980772985.cmesh",
+        "Library/Meshes/18077268220762008856.cmesh"
     ]
 }

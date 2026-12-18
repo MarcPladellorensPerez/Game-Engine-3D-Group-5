@@ -7,6 +7,7 @@
 #include "ComponentTexture.h"
 #include "Model.h"
 #include "Metadata.h"
+#include "ModuleResources.h"
 #include "Globals.h"
 #include <algorithm>
 #include <filesystem>
@@ -212,11 +213,10 @@ GameObject* ModuleScene::LoadModel(const std::string& path)
     }
     else
     {
-        std::string stem = p.stem().string();
-        std::string customModelFile = (std::filesystem::path("Library") / "Models" / (stem + ".cmodel")).generic_string();
-
         AssetMetadata meta;
         MetaManager::CreateOrLoadMeta(path, meta);
+
+        std::string customModelFile = ModuleResources::GetLibraryPath(ResourceType::MODEL, meta.uid, "Library");
 
         // Check if options changed in .meta or if the library file is missing
         uint64_t currentOptHash = meta.GetOptionsHash();
@@ -225,7 +225,14 @@ GameObject* ModuleScene::LoadModel(const std::string& path)
 
         if (optionsChanged || fileMissing)
         {
-            MetaManager::ImportAssetToLibrary(path, meta, "Library");
+            if (App && App->resources)
+            {
+                App->resources->ImportFile(path);
+            }
+            else
+            {
+                MetaManager::ImportAssetToLibrary(path, meta, "Library");
+            }
         }
 
         if (std::filesystem::exists(customModelFile))

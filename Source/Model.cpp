@@ -1,5 +1,6 @@
 #include "Model.h"
 #include "Metadata.h"
+#include "ModuleResources.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
@@ -65,7 +66,6 @@ static glm::vec3 QuatToEulerXYZDegrees(const aiQuaternion& q)
     const glm::quat glmQuat(q.w, q.x, q.y, q.z);
     const glm::mat3 rotMat = glm::mat3_cast(glmQuat);
 
-    // Intrinsic XYZ order matching ComponentTransform::GetLocalMatrix()
     const float sy = glm::clamp(rotMat[2][0], -1.0f, 1.0f);
     float ry = std::asin(sy);
     float rx = 0.0f;
@@ -122,38 +122,64 @@ static bool ExportTextureToCustomFormat(const std::string& imagePath, const std:
     return false;
 }
 
-static std::string SanitizeName(const std::string& raw)
-{
-    std::string safe = raw;
-    for (char& c : safe)
-    {
-        if (c == ' ' || c == ':' || c == '/' || c == '\\') c = '_';
-    }
-    return safe;
-}
-
 struct ExportContext
 {
     const aiScene* scene = nullptr;
+    AssetMetadata* modelMeta = nullptr;
     std::string modelName;
     std::string directory;
     std::string outputDir;
     std::unordered_set<std::string> ignoredNodeNames;
-    std::unordered_map<unsigned int, std::string> meshFiles;
-    std::unordered_map<unsigned int, std::string> meshTextureFiles;
-    std::unordered_map<std::string, std::string> exportedTextures;
+    std::unordered_map<unsigned int, uint64_t> meshUIDs;
+    std::unordered_map<unsigned int, uint64_t> meshTextureUIDs;
+    std::unordered_map<std::string, uint64_t> exportedTextures;
 };
 
-static std::string ResolveAndExportTexture(ExportContext& ctx, unsigned int materialIndex)
+static uint64_t ExportTextureBySource(ExportContext& ctx, const std::string& resolvedSource)
 {
-    if (materialIndex >= ctx.scene->mNumMaterials) return "";
+    if (resolvedSource.empty()) return 0;
+
+    std::string normSource = fs::path(resolvedSource).lexically_normal().generic_string();
+    auto texIt = ctx.exportedTextures.find(normSource);
+    if (texIt != ctx.exportedTextures.end())
+    {
+        return texIt->second;
+    }
+
+    uint64_t texUID = 0;
+    if (fs::exists(MetaManager::GetMetaPath(resolvedSource)) ||
+        normSource.rfind("assets/", 0) == 0)
+    {
+        AssetMetadata texMeta;
+        MetaManager::CreateOrLoadMeta(normSource, texMeta);
+        texUID = texMeta.uid;
+    }
+    else
+    {
+        std::string texStem = fs::path(resolvedSource).stem().generic_string();
+        texUID = ctx.modelMeta->GetOrCreateTextureUID(texStem, normSource);
+    }
+
+    std::string texBinaryPath = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, texUID, ctx.outputDir);
+    if (!fs::exists(texBinaryPath))
+    {
+        ExportTextureToCustomFormat(resolvedSource, texBinaryPath);
+    }
+
+    ctx.exportedTextures[normSource] = texUID;
+    return texUID;
+}
+
+static uint64_t ResolveAndExportTexture(ExportContext& ctx, unsigned int materialIndex)
+{
+    if (materialIndex >= ctx.scene->mNumMaterials) return 0;
 
     const aiMaterial* material = ctx.scene->mMaterials[materialIndex];
     aiString texPath;
     if (material->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) != AI_SUCCESS &&
         material->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) != AI_SUCCESS)
     {
-        return "";
+        return 0;
     }
 
     std::string rawTex = texPath.C_Str();
@@ -172,60 +198,43 @@ static std::string ResolveAndExportTexture(ExportContext& ctx, unsigned int mate
     candidates.push_back("assets/" + texBase);
     candidates.push_back("assets/" + rawTex);
 
-    std::string resolvedSource;
     for (const std::string& cand : candidates)
     {
         if (fs::exists(cand))
         {
-            resolvedSource = cand;
-            break;
+            return ExportTextureBySource(ctx, cand);
         }
     }
-
-    if (resolvedSource.empty()) return "";
-
-    auto texIt = ctx.exportedTextures.find(resolvedSource);
-    if (texIt != ctx.exportedTextures.end())
-    {
-        return texIt->second;
-    }
-
-    const std::string safeTexName = SanitizeName(fs::path(resolvedSource).stem().generic_string());
-    const std::string texBinaryPath = (fs::path(ctx.outputDir) / "Textures" / (safeTexName + ".ctex")).generic_string();
-    if (!fs::exists(texBinaryPath))
-    {
-        ExportTextureToCustomFormat(resolvedSource, texBinaryPath);
-    }
-    ctx.exportedTextures[resolvedSource] = texBinaryPath;
-    return texBinaryPath;
+    return 0;
 }
 
-static void ExportMeshOnce(ExportContext& ctx, unsigned int meshIndex, std::string& outMeshFile, std::string& outTexFile)
+static void ExportMeshOnce(ExportContext& ctx, unsigned int meshIndex, uint64_t& outMeshUID, uint64_t& outTexUID)
 {
-    auto it = ctx.meshFiles.find(meshIndex);
-    if (it != ctx.meshFiles.end())
+    auto it = ctx.meshUIDs.find(meshIndex);
+    if (it != ctx.meshUIDs.end())
     {
-        outMeshFile = it->second;
-        outTexFile = ctx.meshTextureFiles[meshIndex];
+        outMeshUID = it->second;
+        outTexUID = ctx.meshTextureUIDs[meshIndex];
         return;
     }
 
     const aiMesh* mesh = ctx.scene->mMeshes[meshIndex];
     const std::string rawMeshName = (mesh->mName.length > 0) ? mesh->mName.C_Str() : "mesh";
-    const std::string safeMeshName = SanitizeName(ctx.modelName + "_" + rawMeshName + "_" + std::to_string(meshIndex));
+    const std::string meshKey = ctx.modelName + "_" + rawMeshName + "_" + std::to_string(meshIndex);
+
+    outMeshUID = ctx.modelMeta->GetOrCreateMeshUID(meshKey);
 
     std::vector<Vertex> vertices;
     std::vector<unsigned int> indices;
     glm::vec3 minP, maxP;
     ExtractMeshData(mesh, vertices, indices, minP, maxP);
 
-    outMeshFile = (fs::path(ctx.outputDir) / "Meshes" / (safeMeshName + ".cmesh")).generic_string();
-    CustomFormat::SaveMesh(outMeshFile, vertices, indices, minP, maxP);
+    std::string meshBinaryPath = ModuleResources::GetLibraryPath(ResourceType::MESH, outMeshUID, ctx.outputDir);
+    CustomFormat::SaveMesh(meshBinaryPath, vertices, indices, minP, maxP);
 
-    outTexFile = ResolveAndExportTexture(ctx, mesh->mMaterialIndex);
-    if (outTexFile.empty())
+    outTexUID = ResolveAndExportTexture(ctx, mesh->mMaterialIndex);
+    if (outTexUID == 0)
     {
-        // Fallback: check for a texture matching the model name in the same folder or assets/
         static const char* exts[] = { ".png", ".jpg", ".jpeg", ".tga", ".dds" };
         for (const char* ext : exts)
         {
@@ -235,28 +244,14 @@ static void ExportMeshOnce(ExportContext& ctx, unsigned int meshIndex, std::stri
             if (!fs::exists(cand)) cand = "assets/" + ctx.modelName + ext;
             if (fs::exists(cand))
             {
-                auto texIt = ctx.exportedTextures.find(cand);
-                if (texIt != ctx.exportedTextures.end())
-                {
-                    outTexFile = texIt->second;
-                }
-                else
-                {
-                    std::string texBin = (fs::path(ctx.outputDir) / "Textures" / (SanitizeName(ctx.modelName) + ".ctex")).generic_string();
-                    if (!fs::exists(texBin))
-                    {
-                        ExportTextureToCustomFormat(cand, texBin);
-                    }
-                    ctx.exportedTextures[cand] = texBin;
-                    outTexFile = texBin;
-                }
+                outTexUID = ExportTextureBySource(ctx, cand);
                 break;
             }
         }
     }
 
-    ctx.meshFiles[meshIndex] = outMeshFile;
-    ctx.meshTextureFiles[meshIndex] = outTexFile;
+    ctx.meshUIDs[meshIndex] = outMeshUID;
+    ctx.meshTextureUIDs[meshIndex] = outTexUID;
 }
 
 static bool ConvertAssimpNode(const aiNode* node,
@@ -274,7 +269,6 @@ static bool ConvertAssimpNode(const aiNode* node,
 
     const aiMatrix4x4 combinedMat = parentAccum * node->mTransformation;
 
-    // Merge auxiliary FBX pivot nodes with their single child
     if (nodeName.find("$AssimpFbx$") != std::string::npos && node->mNumMeshes == 0 && node->mNumChildren == 1)
     {
         return ConvertAssimpNode(node->mChildren[0], ctx, combinedMat, outNode);
@@ -289,13 +283,13 @@ static bool ConvertAssimpNode(const aiNode* node,
     outNode.position = glm::vec3(aiPos.x, aiPos.y, aiPos.z);
     outNode.rotationEuler = QuatToEulerXYZDegrees(aiRot);
     outNode.scale = glm::vec3(aiScale.x, aiScale.y, aiScale.z);
-    outNode.meshFile.clear();
-    outNode.textureFile.clear();
+    outNode.meshUID = 0;
+    outNode.textureUID = 0;
     outNode.children.clear();
 
     if (node->mNumMeshes == 1)
     {
-        ExportMeshOnce(ctx, node->mMeshes[0], outNode.meshFile, outNode.textureFile);
+        ExportMeshOnce(ctx, node->mMeshes[0], outNode.meshUID, outNode.textureUID);
     }
     else if (node->mNumMeshes > 1)
     {
@@ -309,7 +303,7 @@ static bool ConvertAssimpNode(const aiNode* node,
             meshChild.position = glm::vec3(0.0f);
             meshChild.rotationEuler = glm::vec3(0.0f);
             meshChild.scale = glm::vec3(1.0f);
-            ExportMeshOnce(ctx, meshIdx, meshChild.meshFile, meshChild.textureFile);
+            ExportMeshOnce(ctx, meshIdx, meshChild.meshUID, meshChild.textureUID);
             outNode.children.push_back(std::move(meshChild));
         }
     }
@@ -330,35 +324,24 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
                                  const std::string& outputDir,
                                  std::string& outModelFile)
 {
-    return ExportToCustomFormat(sourceModelPath, outputDir, outModelFile, MeshImportOptions());
+    AssetMetadata meta;
+    MetaManager::CreateOrLoadMeta(sourceModelPath, meta);
+    bool ok = ExportToCustomFormat(sourceModelPath, outputDir, outModelFile, meta);
+    if (ok) meta.SaveToFile(MetaManager::GetMetaPath(sourceModelPath));
+    return ok;
 }
 
 bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
                                  const std::string& outputDir,
                                  std::string& outModelFile,
-                                 const MeshImportOptions& options)
+                                 AssetMetadata& modelMeta)
 {
-    MeshImportOptions effectiveOptions = options;
-    std::string metaPath = sourceModelPath + ".meta";
-    if (fs::exists(metaPath))
-    {
-        AssetMetadata meta;
-        if (meta.LoadFromFile(metaPath))
-        {
-            MeshImportOptions defaultOpts;
-            if (options.globalScale == defaultOpts.globalScale &&
-                options.ignoreCameras == defaultOpts.ignoreCameras &&
-                options.ignoreLights == defaultOpts.ignoreLights &&
-                options.axisConversion == defaultOpts.axisConversion)
-            {
-                effectiveOptions = meta.meshOptions;
-            }
-        }
-    }
+    if (modelMeta.uid == 0) modelMeta.uid = MetaManager::GenerateUID();
+    const MeshImportOptions& effectiveOptions = modelMeta.meshOptions;
 
     fs::path srcPath(sourceModelPath);
     std::string modelName = srcPath.stem().generic_string();
-    outModelFile = (fs::path(outputDir) / "Models" / (modelName + ".cmodel")).generic_string();
+    outModelFile = ModuleResources::GetLibraryPath(ResourceType::MODEL, modelMeta.uid, outputDir);
 
     Assimp::Importer importer;
     importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
@@ -377,6 +360,7 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
 
     ExportContext ctx;
     ctx.scene = scene;
+    ctx.modelMeta = &modelMeta;
     ctx.modelName = modelName;
     ctx.directory = srcPath.parent_path().generic_string();
     ctx.outputDir = outputDir;
@@ -433,20 +417,20 @@ static GameObject* BuildGOFromNode(const CustomModelNode& node, GameObject* pare
         transform->SetScale(node.scale);
     }
 
-    if (!node.meshFile.empty())
+    if (node.meshUID != 0)
     {
         ComponentMesh* compMesh = static_cast<ComponentMesh*>(go->CreateComponent(ComponentType::MESH));
         if (compMesh)
         {
-            compMesh->LoadFromCustomFile(node.meshFile);
+            compMesh->SetResourceMesh(node.meshUID);
         }
     }
-    if (!node.textureFile.empty())
+    if (node.textureUID != 0)
     {
         ComponentTexture* compTex = static_cast<ComponentTexture*>(go->CreateComponent(ComponentType::TEXTURE));
         if (compTex)
         {
-            compTex->LoadFromCustomFile(node.textureFile);
+            compTex->SetResourceTexture(node.textureUID);
         }
     }
 

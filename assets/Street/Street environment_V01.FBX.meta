@@ -2,7 +2,6 @@
     "uid": 15720938873506229837,
     "type": 2,
     "assetPath": "assets/Street/Street environment_V01.FBX",
-    "lastModified": 1797428967,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,45 +15,160 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [
+        {
+            "name": "Street environment_V01_City_building_004_0",
+            "uid": 7164526206072462402
+        },
+        {
+            "name": "Street environment_V01_City_building_001_1",
+            "uid": 17585955911755131186
+        },
+        {
+            "name": "Street environment_V01_City_building_007_2",
+            "uid": 12094808496706536048
+        },
+        {
+            "name": "Street environment_V01_City_building_008_3",
+            "uid": 14298825686745836842
+        },
+        {
+            "name": "Street environment_V01_Line002_4",
+            "uid": 18437929610671837528
+        },
+        {
+            "name": "Street environment_V01_Plane001_5",
+            "uid": 8199868379994866065
+        },
+        {
+            "name": "Street environment_V01_City_building_010_6",
+            "uid": 7879898847344864711
+        },
+        {
+            "name": "Street environment_V01_City_building_011_7",
+            "uid": 6112904686054247076
+        },
+        {
+            "name": "Street environment_V01_City_building_013_8",
+            "uid": 18184612940859667743
+        },
+        {
+            "name": "Street environment_V01_City_building_014_9",
+            "uid": 6598133411961037390
+        },
+        {
+            "name": "Street environment_V01_City_building_016_10",
+            "uid": 7175741925010470083
+        },
+        {
+            "name": "Street environment_V01_City_building_017_11",
+            "uid": 18090313291406771475
+        },
+        {
+            "name": "Street environment_V01_City_building_022_12",
+            "uid": 15528504502103579197
+        },
+        {
+            "name": "Street environment_V01_City_building_023_13",
+            "uid": 2568388723697543031
+        },
+        {
+            "name": "Street environment_V01_City_building_024_14",
+            "uid": 17468849785467420188
+        },
+        {
+            "name": "Street environment_V01_City_building_026_15",
+            "uid": 4957389224046698880
+        },
+        {
+            "name": "Street environment_V01_City_building_028_16",
+            "uid": 14970922728712520774
+        },
+        {
+            "name": "Street environment_V01_Object010_17",
+            "uid": 1085456905859388588
+        },
+        {
+            "name": "Street environment_V01_City_building_030_18",
+            "uid": 10435625734778196926
+        },
+        {
+            "name": "Street environment_V01_City_building_031_19",
+            "uid": 12215774653327872133
+        },
+        {
+            "name": "Street environment_V01_City_building_032_20",
+            "uid": 2015796250640737166
+        },
+        {
+            "name": "Street environment_V01_City_building_033_21",
+            "uid": 653500654349054452
+        },
+        {
+            "name": "Street environment_V01_City_building_034_22",
+            "uid": 12203320623409870485
+        },
+        {
+            "name": "Street environment_V01_City_building_035_23",
+            "uid": 16791291748072853880
+        },
+        {
+            "name": "Street environment_V01_City_building_036_24",
+            "uid": 18270350363295963418
+        },
+        {
+            "name": "Street environment_V01_City_building_037_25",
+            "uid": 11115977413994446529
+        },
+        {
+            "name": "Street environment_V01_City_building_038_26",
+            "uid": 7278973283015543055
+        },
+        {
+            "name": "Street environment_V01_City_building_039_27",
+            "uid": 16677997736822567116
+        },
+        {
+            "name": "Street environment_V01_City_building_040_28",
+            "uid": 18037304501574884421
+        },
+        {
+            "name": "Street environment_V01_City_building_041_29",
+            "uid": 5990986431252917071
+        }
+    ],
+    "textures": [],
     "generatedFiles": [
-        "Library/Models/Street environment_V01.cmodel",
-        "Library/Meshes/Street_environment_V01_City_building_004_0.cmesh",
-        "Library/Textures/building03_c.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_001_1.cmesh",
-        "Library/Textures/Building_V02_C.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_007_2.cmesh",
-        "Library/Textures/building_016_c.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_008_3.cmesh",
-        "Library/Textures/building_025_c.ctex",
-        "Library/Meshes/Street_environment_V01_Line002_4.cmesh",
-        "Library/Meshes/Street_environment_V01_Plane001_5.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_010_6.cmesh",
-        "Library/Textures/building_01_c.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_011_7.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_013_8.cmesh",
-        "Library/Textures/building_06__c.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_014_9.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_016_10.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_017_11.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_022_12.cmesh",
-        "Library/Textures/building05__c.ctex",
-        "Library/Meshes/Street_environment_V01_City_building_023_13.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_024_14.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_026_15.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_028_16.cmesh",
-        "Library/Textures/Building_V01_C.ctex",
-        "Library/Meshes/Street_environment_V01_Object010_17.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_030_18.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_031_19.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_032_20.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_033_21.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_034_22.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_035_23.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_036_24.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_037_25.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_038_26.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_039_27.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_040_28.cmesh",
-        "Library/Meshes/Street_environment_V01_City_building_041_29.cmesh"
+        "Library/Models/15720938873506229837.cmodel",
+        "Library/Meshes/7164526206072462402.cmesh",
+        "Library/Meshes/17585955911755131186.cmesh",
+        "Library/Meshes/12094808496706536048.cmesh",
+        "Library/Meshes/14298825686745836842.cmesh",
+        "Library/Meshes/18437929610671837528.cmesh",
+        "Library/Meshes/8199868379994866065.cmesh",
+        "Library/Meshes/7879898847344864711.cmesh",
+        "Library/Meshes/6112904686054247076.cmesh",
+        "Library/Meshes/18184612940859667743.cmesh",
+        "Library/Meshes/6598133411961037390.cmesh",
+        "Library/Meshes/7175741925010470083.cmesh",
+        "Library/Meshes/18090313291406771475.cmesh",
+        "Library/Meshes/15528504502103579197.cmesh",
+        "Library/Meshes/2568388723697543031.cmesh",
+        "Library/Meshes/17468849785467420188.cmesh",
+        "Library/Meshes/4957389224046698880.cmesh",
+        "Library/Meshes/14970922728712520774.cmesh",
+        "Library/Meshes/1085456905859388588.cmesh",
+        "Library/Meshes/10435625734778196926.cmesh",
+        "Library/Meshes/12215774653327872133.cmesh",
+        "Library/Meshes/2015796250640737166.cmesh",
+        "Library/Meshes/653500654349054452.cmesh",
+        "Library/Meshes/12203320623409870485.cmesh",
+        "Library/Meshes/16791291748072853880.cmesh",
+        "Library/Meshes/18270350363295963418.cmesh",
+        "Library/Meshes/11115977413994446529.cmesh",
+        "Library/Meshes/7278973283015543055.cmesh",
+        "Library/Meshes/16677997736822567116.cmesh",
+        "Library/Meshes/18037304501574884421.cmesh",
+        "Library/Meshes/5990986431252917071.cmesh"
     ]
 }

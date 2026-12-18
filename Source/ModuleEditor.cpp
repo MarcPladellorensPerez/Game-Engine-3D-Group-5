@@ -12,7 +12,7 @@
 #include "ComponentTexture.h"
 #include "ComponentCamera.h"
 #include "EditorCommand.h"
-#include "ResourceManager.h"
+#include "ModuleResources.h"
 #include "Metadata.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -1483,9 +1483,9 @@ void ModuleEditor::DrawInspectorWindow()
         if (compMesh && ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
         {
             ImGui::Text("Mesh: %s", compMesh->meshName.c_str());
-            if (compMesh->GetMeshUID() != 0)
+            if (compMesh->GetMeshUID() != 0 && App && App->resources)
             {
-                Resource* res = ResourceManager::Instance().GetResource(compMesh->GetMeshUID());
+                Resource* res = App->resources->GetResource(compMesh->GetMeshUID());
                 ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "Resource UID: %llu", (unsigned long long)compMesh->GetMeshUID());
                 if (res)
                 {
@@ -1513,9 +1513,9 @@ void ModuleEditor::DrawInspectorWindow()
         if (compTex && ImGui::CollapsingHeader("Texture", ImGuiTreeNodeFlags_DefaultOpen))
         {
             ImGui::Text("Texture Path: %s", compTex->GetPath().empty() ? "(None)" : compTex->GetPath().c_str());
-            if (compTex->GetTextureUID() != 0)
+            if (compTex->GetTextureUID() != 0 && App && App->resources)
             {
-                Resource* res = ResourceManager::Instance().GetResource(compTex->GetTextureUID());
+                Resource* res = App->resources->GetResource(compTex->GetTextureUID());
                 ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Resource UID: %llu", (unsigned long long)compTex->GetTextureUID());
                 if (res)
                 {
@@ -2175,7 +2175,13 @@ void ModuleEditor::DrawResourcesWindow()
     ImGui::Text("Resource Manager - Reference Counting & Memory Tracker");
     ImGui::Separator();
 
-    const auto& resMap = ResourceManager::Instance().GetAllResources();
+    if (!App || !App->resources)
+    {
+        ImGui::End();
+        return;
+    }
+
+    const auto& resMap = App->resources->GetAllResources();
     size_t loadedCount = 0;
     for (const auto& pair : resMap)
     {
@@ -2468,7 +2474,8 @@ void ModuleEditor::OpenAsset(const std::string& path, AssetType type)
 bool ModuleEditor::IsAssetInUse(const std::string& path) const
 {
     const std::string normalized = std::filesystem::path(path).lexically_normal().generic_string();
-    for (const auto& [uid, res] : ResourceManager::Instance().GetAllResources())
+    if (!App || !App->resources) return false;
+    for (const auto& [uid, res] : App->resources->GetAllResources())
     {
         if (!res || res->referenceCount == 0 || res->assetsPath.empty()) continue;
         if (std::filesystem::path(res->assetsPath).lexically_normal().generic_string() == normalized) return true;

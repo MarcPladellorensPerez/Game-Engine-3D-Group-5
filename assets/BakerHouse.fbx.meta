@@ -2,7 +2,6 @@
     "uid": 1300644227487456334,
     "type": 2,
     "assetPath": "assets/BakerHouse.fbx",
-    "lastModified": 1792443937,
     "optionsHash": 5682898915341096386,
     "textureOptions": {
         "flipY": false,
@@ -16,10 +15,20 @@
         "ignoreLights": true,
         "axisConversion": 2
     },
+    "meshes": [
+        {
+            "name": "BakerHouse_Untitled.001_0",
+            "uid": 5596883117815137266
+        },
+        {
+            "name": "BakerHouse_Untitled_1",
+            "uid": 3007776481736642087
+        }
+    ],
+    "textures": [],
     "generatedFiles": [
-        "Library/Models/BakerHouse.cmodel",
-        "Library/Meshes/BakerHouse_Untitled.001_0.cmesh",
-        "Library/Textures/Baker_house.ctex",
-        "Library/Meshes/BakerHouse_Untitled_1.cmesh"
+        "Library/Models/1300644227487456334.cmodel",
+        "Library/Meshes/5596883117815137266.cmesh",
+        "Library/Meshes/3007776481736642087.cmesh"
     ]
 }

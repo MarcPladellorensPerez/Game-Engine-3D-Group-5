@@ -7,6 +7,7 @@ class ModuleTime;
 class ModuleWindow;
 class ModuleCamera;
 class ModuleRender;
+class ModuleResources;
 class ModuleScene;
 class ModuleEditor;
 
@@ -25,6 +26,7 @@ public:
     ModuleWindow* window = nullptr;
     ModuleCamera* camera = nullptr;
     ModuleRender* renderer = nullptr;
+    ModuleResources* resources = nullptr;
     ModuleScene* scene = nullptr;
     ModuleEditor* editor = nullptr;
 

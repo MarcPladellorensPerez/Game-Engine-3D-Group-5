@@ -2,7 +2,6 @@
     "uid": 13783051562421362234,
     "type": 1,
     "assetPath": "assets/Baker_house.png",
-    "lastModified": 1792443937,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,7 +15,9 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [],
+    "textures": [],
     "generatedFiles": [
-        "Library/Textures/Baker_house.ctex"
+        "Library/Textures/13783051562421362234.ctex"
     ]
 }

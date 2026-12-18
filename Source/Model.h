@@ -2,6 +2,7 @@
 #include <string>
 
 class GameObject;
+struct AssetMetadata;
 struct MeshImportOptions;
 
 class Model
@@ -10,7 +11,7 @@ public:
     static bool ExportToCustomFormat(const std::string& sourceModelPath,
                                      const std::string& outputDir,
                                      std::string& outModelFile,
-                                     const MeshImportOptions& options);
+                                     AssetMetadata& modelMeta);
 
     static bool ExportToCustomFormat(const std::string& sourceModelPath,
                                      const std::string& outputDir,

@@ -2,7 +2,6 @@
     "uid": 14837774774030169954,
     "type": 1,
     "assetPath": "assets/Street/building05 _c.tga",
-    "lastModified": 1797428967,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,7 +15,9 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [],
+    "textures": [],
     "generatedFiles": [
-        "Library/Textures/building05 _c.ctex"
+        "Library/Textures/14837774774030169954.ctex"
     ]
 }

@@ -2,7 +2,6 @@
     "uid": 9564504257938452791,
     "type": 1,
     "assetPath": "assets/Dog.png",
-    "lastModified": 1793532752,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,7 +15,9 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [],
+    "textures": [],
     "generatedFiles": [
-        "Library/Textures/Dog.ctex"
+        "Library/Textures/9564504257938452791.ctex"
     ]
 }

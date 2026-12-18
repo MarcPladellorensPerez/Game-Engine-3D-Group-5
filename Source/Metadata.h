@@ -24,16 +24,25 @@ enum class AssetType {
     SCENE
 };
 
+struct SubResourceMeta {
+    std::string name;
+    uint64_t uid = 0;
+    std::string assetPath;
+};
+
 struct AssetMetadata {
     uint64_t uid = 0;
     AssetType type = AssetType::UNKNOWN;
     std::string assetPath;
-    uint64_t lastModified = 0;
     uint64_t optionsHash = 0;
     TextureImportOptions texOptions;
     MeshImportOptions meshOptions;
+    std::vector<SubResourceMeta> meshes;
+    std::vector<SubResourceMeta> textures;
     std::vector<std::string> generatedFiles; // Paths in Library/
 
+    uint64_t GetOrCreateMeshUID(const std::string& meshName);
+    uint64_t GetOrCreateTextureUID(const std::string& texName, const std::string& texAssetPath = "");
     uint64_t GetOptionsHash() const;
     bool SaveToFile(const std::string& metaFilePath) const;
     bool LoadFromFile(const std::string& metaFilePath);

@@ -1,10 +1,12 @@
 #pragma once
-#include <string>
-#include <unordered_map>
-#include <memory>
-#include <vector>
-#include <glm/glm.hpp>
+#include "Module.h"
 #include "Vertex.h"
+#include <string>
+#include <map>
+#include <unordered_map>
+#include <vector>
+#include <cstdint>
+#include <glm/glm.hpp>
 
 enum class ResourceType {
     UNKNOWN = 0,
@@ -48,27 +50,26 @@ struct ResourceTexture : public Resource {
     ~ResourceTexture() override { Unload(); }
 };
 
-class ResourceManager {
+class ModuleResources : public Module {
 public:
-    static ResourceManager& Instance();
+    ModuleResources();
+    virtual ~ModuleResources();
 
-    void Init();
-    void CleanUp();
+    bool Init() override;
+    bool CleanUp() override;
+
+    uint64_t GenerateNewUID() const;
+    uint64_t Find(const std::string& fileInAssets) const;
+    uint64_t ImportFile(const std::string& fileInAssets);
+
+    Resource* RequestResource(uint64_t uid);
+    void ReleaseResource(uint64_t uid);
 
     ResourceMesh* RequestMesh(uint64_t uid);
-    ResourceMesh* RequestMeshByPath(const std::string& libraryOrAssetPath);
-    void ReleaseMesh(uint64_t uid);
-
     ResourceTexture* RequestTexture(uint64_t uid);
-    ResourceTexture* RequestTextureByPath(const std::string& libraryOrAssetPath);
-    void ReleaseTexture(uint64_t uid);
 
-    const std::unordered_map<uint64_t, std::shared_ptr<Resource>>& GetAllResources() const { return resources; }
-    Resource* GetResource(uint64_t uid) const
-    {
-        auto it = resources.find(uid);
-        return (it != resources.end()) ? it->second.get() : nullptr;
-    }
+    Resource* GetResource(uint64_t uid) const;
+    const std::map<uint64_t, Resource*>& GetAllResources() const { return resources; }
 
     uint64_t FindUIDByAssetPath(const std::string& path) const;
     uint64_t FindUIDByLibraryPath(const std::string& path) const;
@@ -76,12 +77,12 @@ public:
     void RegisterResource(uint64_t uid, ResourceType type, const std::string& name, const std::string& assetPath, const std::string& libraryPath);
     void UnregisterResource(uint64_t uid);
     void UnregisterResourceByAssetPath(const std::string& assetPath);
+    void ReloadResourcesForAsset(const std::string& assetPath);
+
+    static std::string GetLibraryPath(ResourceType type, uint64_t uid, const std::string& libraryDir = "Library");
 
 private:
-    ResourceManager() = default;
-    ~ResourceManager() = default;
-
-    std::unordered_map<uint64_t, std::shared_ptr<Resource>> resources;
+    std::map<uint64_t, Resource*> resources;
     std::unordered_map<std::string, uint64_t> assetPathToUID;
     std::unordered_map<std::string, uint64_t> libraryPathToUID;
 };

@@ -2,7 +2,6 @@
     "uid": 16949598288705847845,
     "type": 1,
     "assetPath": "assets/SciFiWall.png",
-    "lastModified": 1793532752,
     "optionsHash": 5683148574755214253,
     "textureOptions": {
         "flipY": false,
@@ -16,7 +15,9 @@
         "ignoreLights": true,
         "axisConversion": 0
     },
+    "meshes": [],
+    "textures": [],
     "generatedFiles": [
-        "Library/Textures/SciFiWall.ctex"
+        "Library/Textures/16949598288705847845.ctex"
     ]
 }

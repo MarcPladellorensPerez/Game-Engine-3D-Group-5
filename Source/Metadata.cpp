@@ -1,10 +1,9 @@
-#include "ResourceManager.h"
-#include <functional>
 #include "Metadata.h"
+#include "Application.h"
+#include "ModuleResources.h"
 #include "Globals.h"
 #include "Model.h"
 #include "CustomFormat.h"
-#include "ComponentTexture.h"
 #include <rapidjson/document.h>
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
@@ -16,6 +15,9 @@
 #include <random>
 #include <unordered_set>
 #include <chrono>
+#include <unordered_map>
+#include <functional>
+#include <algorithm>
 
 namespace fs = std::filesystem;
 
@@ -39,6 +41,90 @@ static uint64_t GetFileTimestamp(const std::string& path)
     auto s_time = std::chrono::clock_cast<std::chrono::system_clock>(ftime);
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(s_time.time_since_epoch()).count();
     return static_cast<uint64_t>(secs > 0 ? secs : 0);
+}
+
+static std::string GetTimestampsFilePath(const std::string& libraryDir)
+{
+    return (fs::path(libraryDir) / "timestamps.json").generic_string();
+}
+
+static std::unordered_map<std::string, uint64_t> LoadTimestamps(const std::string& libraryDir)
+{
+    std::unordered_map<std::string, uint64_t> result;
+    std::string path = GetTimestampsFilePath(libraryDir);
+    std::ifstream in(path);
+    if (!in.is_open()) return result;
+
+    std::stringstream ss;
+    ss << in.rdbuf();
+    rapidjson::Document doc;
+    if (doc.Parse(ss.str().c_str()).HasParseError() || !doc.IsObject()) return result;
+
+    for (auto it = doc.MemberBegin(); it != doc.MemberEnd(); ++it)
+    {
+        if (it->name.IsString() && it->value.IsUint64())
+        {
+            result[it->name.GetString()] = it->value.GetUint64();
+        }
+    }
+    return result;
+}
+
+static void SaveTimestamps(const std::string& libraryDir, const std::unordered_map<std::string, uint64_t>& map)
+{
+    fs::create_directories(libraryDir);
+    rapidjson::StringBuffer sb;
+    rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(sb);
+    writer.StartObject();
+    for (const auto& [k, v] : map)
+    {
+        writer.Key(k.c_str());
+        writer.Uint64(v);
+    }
+    writer.EndObject();
+
+    std::ofstream out(GetTimestampsFilePath(libraryDir));
+    if (out.is_open())
+    {
+        out << sb.GetString();
+    }
+}
+
+uint64_t AssetMetadata::GetOrCreateMeshUID(const std::string& meshName)
+{
+    for (const auto& m : meshes)
+    {
+        if (m.name == meshName && m.uid != 0)
+        {
+            return m.uid;
+        }
+    }
+    SubResourceMeta entry;
+    entry.name = meshName;
+    entry.uid = MetaManager::GenerateUID();
+    meshes.push_back(entry);
+    return entry.uid;
+}
+
+uint64_t AssetMetadata::GetOrCreateTextureUID(const std::string& texName, const std::string& texAssetPath)
+{
+    for (auto& t : textures)
+    {
+        if (t.name == texName && t.uid != 0)
+        {
+            if (t.assetPath.empty() && !texAssetPath.empty())
+            {
+                t.assetPath = texAssetPath;
+            }
+            return t.uid;
+        }
+    }
+    SubResourceMeta entry;
+    entry.name = texName;
+    entry.uid = MetaManager::GenerateUID();
+    entry.assetPath = texAssetPath;
+    textures.push_back(entry);
+    return entry.uid;
 }
 
 uint64_t AssetMetadata::GetOptionsHash() const
@@ -73,13 +159,9 @@ bool AssetMetadata::SaveToFile(const std::string& metaFilePath) const
     writer.Key("assetPath");
     writer.String(assetPath.c_str());
 
-    writer.Key("lastModified");
-    writer.Uint64(lastModified);
-
     writer.Key("optionsHash");
     writer.Uint64(GetOptionsHash());
 
-    // Texture options
     writer.Key("textureOptions");
     writer.StartObject();
     writer.Key("flipY");
@@ -92,7 +174,6 @@ bool AssetMetadata::SaveToFile(const std::string& metaFilePath) const
     writer.Int(texOptions.wrapMode);
     writer.EndObject();
 
-    // Mesh options
     writer.Key("meshOptions");
     writer.StartObject();
     writer.Key("globalScale");
@@ -105,7 +186,37 @@ bool AssetMetadata::SaveToFile(const std::string& metaFilePath) const
     writer.Int(meshOptions.axisConversion);
     writer.EndObject();
 
-    // Generated Library files
+    writer.Key("meshes");
+    writer.StartArray();
+    for (const auto& m : meshes)
+    {
+        writer.StartObject();
+        writer.Key("name");
+        writer.String(m.name.c_str());
+        writer.Key("uid");
+        writer.Uint64(m.uid);
+        writer.EndObject();
+    }
+    writer.EndArray();
+
+    writer.Key("textures");
+    writer.StartArray();
+    for (const auto& t : textures)
+    {
+        writer.StartObject();
+        writer.Key("name");
+        writer.String(t.name.c_str());
+        writer.Key("uid");
+        writer.Uint64(t.uid);
+        if (!t.assetPath.empty())
+        {
+            writer.Key("assetPath");
+            writer.String(t.assetPath.c_str());
+        }
+        writer.EndObject();
+    }
+    writer.EndArray();
+
     writer.Key("generatedFiles");
     writer.StartArray();
     for (const auto& file : generatedFiles)
@@ -143,9 +254,6 @@ bool AssetMetadata::LoadFromFile(const std::string& metaFilePath)
     if (doc.HasMember("assetPath") && doc["assetPath"].IsString())
         assetPath = doc["assetPath"].GetString();
 
-    if (doc.HasMember("lastModified") && doc["lastModified"].IsUint64())
-        lastModified = doc["lastModified"].GetUint64();
-
     if (doc.HasMember("optionsHash") && doc["optionsHash"].IsUint64())
         optionsHash = doc["optionsHash"].GetUint64();
 
@@ -167,6 +275,31 @@ bool AssetMetadata::LoadFromFile(const std::string& metaFilePath)
         if (mo.HasMember("axisConversion") && mo["axisConversion"].IsInt()) meshOptions.axisConversion = mo["axisConversion"].GetInt();
     }
 
+    meshes.clear();
+    if (doc.HasMember("meshes") && doc["meshes"].IsArray())
+    {
+        for (const auto& item : doc["meshes"].GetArray())
+        {
+            if (item.IsObject() && item.HasMember("name") && item["name"].IsString() && item.HasMember("uid") && item["uid"].IsUint64())
+            {
+                meshes.push_back({ item["name"].GetString(), item["uid"].GetUint64(), "" });
+            }
+        }
+    }
+
+    textures.clear();
+    if (doc.HasMember("textures") && doc["textures"].IsArray())
+    {
+        for (const auto& item : doc["textures"].GetArray())
+        {
+            if (item.IsObject() && item.HasMember("name") && item["name"].IsString() && item.HasMember("uid") && item["uid"].IsUint64())
+            {
+                std::string ap = (item.HasMember("assetPath") && item["assetPath"].IsString()) ? item["assetPath"].GetString() : "";
+                textures.push_back({ item["name"].GetString(), item["uid"].GetUint64(), ap });
+            }
+        }
+    }
+
     generatedFiles.clear();
     if (doc.HasMember("generatedFiles") && doc["generatedFiles"].IsArray())
     {
@@ -186,7 +319,9 @@ bool AssetMetadata::LoadFromFile(const std::string& metaFilePath)
 uint64_t MetaManager::GenerateUID()
 {
     static std::mt19937_64 rng(std::random_device{}());
-    return rng();
+    uint64_t val = 0;
+    while (val == 0) val = rng();
+    return val;
 }
 
 AssetType MetaManager::DetectAssetType(const std::string& filePath)
@@ -214,7 +349,7 @@ bool MetaManager::CreateOrLoadMeta(const std::string& assetPath, AssetMetadata& 
     std::string metaPath = GetMetaPath(assetPath);
     if (fs::exists(metaPath))
     {
-        if (outMeta.LoadFromFile(metaPath))
+        if (outMeta.LoadFromFile(metaPath) && outMeta.uid != 0)
         {
             return true;
         }
@@ -223,7 +358,6 @@ bool MetaManager::CreateOrLoadMeta(const std::string& assetPath, AssetMetadata& 
     outMeta.uid = GenerateUID();
     outMeta.type = DetectAssetType(assetPath);
     outMeta.assetPath = fs::path(assetPath).generic_string();
-    outMeta.lastModified = 0;
     outMeta.generatedFiles.clear();
 
     return outMeta.SaveToFile(metaPath);
@@ -235,42 +369,26 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
     fs::create_directories(fs::path(libraryDir) / "Textures");
     fs::create_directories(fs::path(libraryDir) / "Models");
 
+    if (meta.uid == 0) meta.uid = GenerateUID();
     meta.generatedFiles.clear();
 
     if (meta.type == AssetType::MODEL)
     {
         std::string outModelFile;
-        if (Model::ExportToCustomFormat(assetPath, libraryDir, outModelFile, meta.meshOptions))
+        if (Model::ExportToCustomFormat(assetPath, libraryDir, outModelFile, meta))
         {
             meta.generatedFiles.push_back(fs::path(outModelFile).generic_string());
-
-            // Collect all generated mesh and texture files directly from the exported model
-            CustomModelNode rootNode;
-            if (CustomFormat::LoadModel(outModelFile, rootNode))
+            for (const auto& sub : meta.meshes)
             {
-                std::function<void(const CustomModelNode&)> collect = [&](const CustomModelNode& node) {
-                    if (!node.meshFile.empty())
-                    {
-                        std::string p = fs::path(node.meshFile).generic_string();
-                        if (std::find(meta.generatedFiles.begin(), meta.generatedFiles.end(), p) == meta.generatedFiles.end())
-                        {
-                            meta.generatedFiles.push_back(p);
-                        }
-                    }
-                    if (!node.textureFile.empty())
-                    {
-                        std::string p = fs::path(node.textureFile).generic_string();
-                        if (std::find(meta.generatedFiles.begin(), meta.generatedFiles.end(), p) == meta.generatedFiles.end())
-                        {
-                            meta.generatedFiles.push_back(p);
-                        }
-                    }
-                    for (const auto& child : node.children)
-                    {
-                        collect(child);
-                    }
-                };
-                collect(rootNode);
+                std::string p = ModuleResources::GetLibraryPath(ResourceType::MESH, sub.uid, libraryDir);
+                if (std::find(meta.generatedFiles.begin(), meta.generatedFiles.end(), p) == meta.generatedFiles.end())
+                    meta.generatedFiles.push_back(p);
+            }
+            for (const auto& sub : meta.textures)
+            {
+                std::string p = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, sub.uid, libraryDir);
+                if (std::find(meta.generatedFiles.begin(), meta.generatedFiles.end(), p) == meta.generatedFiles.end())
+                    meta.generatedFiles.push_back(p);
             }
             LOG("[MetaManager] Imported model '%s' to '%s'", assetPath.c_str(), outModelFile.c_str());
         }
@@ -282,10 +400,11 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
     }
     else if (meta.type == AssetType::TEXTURE)
     {
-        std::string stem = fs::path(assetPath).stem().generic_string();
-        std::string outTexFile = (fs::path(libraryDir) / "Textures" / (stem + ".ctex")).generic_string();
+        std::string outTexFile = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, meta.uid, libraryDir);
 
         EnsureDevIL();
+        ilEnable(IL_ORIGIN_SET);
+        ilOriginFunc(IL_ORIGIN_UPPER_LEFT);
         ILuint imgId = 0;
         ilGenImages(1, &imgId);
         ilBindImage(imgId);
@@ -297,6 +416,10 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
             int w = ilGetInteger(IL_IMAGE_WIDTH);
             int h = ilGetInteger(IL_IMAGE_HEIGHT);
             int comp = 4;
+            if (ilGetInteger(IL_IMAGE_ORIGIN) != IL_ORIGIN_UPPER_LEFT)
+            {
+                iluFlipImage();
+            }
             if (meta.texOptions.flipY) iluFlipImage();
             if (meta.texOptions.flipX) iluMirror();
 
@@ -317,11 +440,68 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
         }
     }
 
-    // Update last modified timestamp
-    meta.lastModified = GetFileTimestamp(assetPath);
+    auto timestamps = LoadTimestamps(libraryDir);
+    timestamps[fs::path(assetPath).generic_string()] = GetFileTimestamp(assetPath);
+    SaveTimestamps(libraryDir, timestamps);
+
     meta.optionsHash = meta.GetOptionsHash();
     meta.SaveToFile(GetMetaPath(assetPath));
     return true;
+}
+
+static bool HasTextureSourceWithUID(const std::string& assetsDir, uint64_t uid, const std::string& excludeAssetPath)
+{
+    std::error_code ec;
+    if (!fs::exists(assetsDir, ec)) return false;
+
+    std::string normExclude = fs::path(excludeAssetPath).lexically_normal().generic_string();
+    for (const auto& entry : fs::recursive_directory_iterator(assetsDir, ec))
+    {
+        if (!entry.is_regular_file(ec)) continue;
+        std::string p = entry.path().generic_string();
+        if (p.ends_with(".meta")) continue;
+        if (fs::path(p).lexically_normal().generic_string() == normExclude) continue;
+        if (MetaManager::DetectAssetType(p) == AssetType::TEXTURE)
+        {
+            AssetMetadata texMeta;
+            if (texMeta.LoadFromFile(MetaManager::GetMetaPath(p)) && texMeta.uid == uid)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void CleanupAssetLibraryAndResources(const std::string& assetPath, const AssetMetadata& meta, const std::string& assetsDir)
+{
+    for (const auto& genFile : meta.generatedFiles)
+    {
+        std::error_code ec;
+        if (!fs::exists(genFile, ec)) continue;
+
+        if (genFile.ends_with(".ctex") && meta.type == AssetType::MODEL)
+        {
+            uint64_t texUid = 0;
+            try { texUid = std::stoull(fs::path(genFile).stem().string()); } catch (...) {}
+            if (texUid != 0 && HasTextureSourceWithUID(assetsDir, texUid, assetPath))
+            {
+                continue;
+            }
+        }
+
+        fs::remove(genFile, ec);
+        LOG("[MetaManager] Deleted Library file: %s", genFile.c_str());
+    }
+
+    if (App && App->resources)
+    {
+        App->resources->UnregisterResourceByAssetPath(assetPath);
+        if (meta.uid != 0)
+        {
+            App->resources->UnregisterResource(meta.uid);
+        }
+    }
 }
 
 bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const std::string& libraryDir)
@@ -334,7 +514,9 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
 
     LOG("[MetaManager] Scanning assets directory: %s", assetsDir.c_str());
 
-    // 1. Remove orphaned .meta files whose source asset no longer exists
+    auto timestamps = LoadTimestamps(libraryDir);
+
+    std::vector<std::string> orphanedMetas;
     for (const auto& entry : fs::recursive_directory_iterator(assetsDir))
     {
         if (entry.is_regular_file())
@@ -345,12 +527,23 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
                 std::string sourceAsset = pathStr.substr(0, pathStr.length() - 5);
                 if (!fs::exists(sourceAsset))
                 {
-                    LOG("[MetaManager] Removing orphaned meta file: %s", pathStr.c_str());
-                    std::error_code ec;
-                    fs::remove(pathStr, ec);
+                    orphanedMetas.push_back(pathStr);
                 }
             }
         }
+    }
+    for (const auto& metaPath : orphanedMetas)
+    {
+        std::string sourceAsset = metaPath.substr(0, metaPath.length() - 5);
+        AssetMetadata orphanMeta;
+        if (orphanMeta.LoadFromFile(metaPath))
+        {
+            CleanupAssetLibraryAndResources(sourceAsset, orphanMeta, assetsDir);
+        }
+        timestamps.erase(sourceAsset);
+        LOG("[MetaManager] Removing orphaned meta file: %s", metaPath.c_str());
+        std::error_code ec;
+        fs::remove(metaPath, ec);
     }
 
     struct ScannedAsset
@@ -361,28 +554,35 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
     };
     std::vector<ScannedAsset> scannedAssets;
 
-    // 2. Scan regular assets and re-import if needed
+    // Import standalone textures first so models can reference their UIDs cleanly
+    std::vector<std::string> textureFiles;
+    std::vector<std::string> modelFiles;
     for (const auto& entry : fs::recursive_directory_iterator(assetsDir))
     {
-        if (entry.is_regular_file())
+        if (!entry.is_regular_file()) continue;
+        std::string pathStr = entry.path().generic_string();
+        if (pathStr.ends_with(".meta")) continue;
+
+        AssetType type = DetectAssetType(pathStr);
+        if (type == AssetType::TEXTURE) textureFiles.push_back(pathStr);
+        else if (type == AssetType::MODEL) modelFiles.push_back(pathStr);
+    }
+
+    auto processAssetList = [&](const std::vector<std::string>& files, AssetType type) {
+        for (const std::string& pathStr : files)
         {
-            std::string pathStr = entry.path().generic_string();
-            if (pathStr.ends_with(".meta")) continue;
-
-            AssetType type = DetectAssetType(pathStr);
-            // Scenes are read directly from assets, they do not need a .meta or Library files
-            if (type == AssetType::UNKNOWN || type == AssetType::SCENE) continue;
-
             AssetMetadata meta;
             CreateOrLoadMeta(pathStr, meta);
 
             uint64_t currentMod = GetFileTimestamp(pathStr);
+            uint64_t cachedMod = 0;
+            auto tsIt = timestamps.find(pathStr);
+            if (tsIt != timestamps.end()) cachedMod = tsIt->second;
+
             uint64_t currentOptHash = meta.GetOptionsHash();
             bool optionsChanged = (meta.optionsHash == 0 || meta.optionsHash != currentOptHash);
+            bool needsReimport = (cachedMod == 0 || currentMod != cachedMod || optionsChanged || meta.generatedFiles.empty());
 
-            // Reimport if never imported, legacy overflowed timestamp (>10000000000), modified asset, options changed, or missing generated file
-            bool needsReimport = (meta.lastModified == 0 || meta.lastModified > 10000000000ULL ||
-                                  currentMod != meta.lastModified || optionsChanged || meta.generatedFiles.empty());
             if (!needsReimport)
             {
                 for (const auto& genFile : meta.generatedFiles)
@@ -398,40 +598,51 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
             if (needsReimport)
             {
                 LOG("[MetaManager] Re-importing asset: %s", pathStr.c_str());
-                ImportAssetToLibrary(pathStr, meta, libraryDir);
+                if (ImportAssetToLibrary(pathStr, meta, libraryDir))
+                {
+                    timestamps[pathStr] = currentMod;
+                    if (App && App->resources)
+                    {
+                        App->resources->ReloadResourcesForAsset(pathStr);
+                    }
+                }
             }
 
             scannedAssets.push_back({pathStr, type, meta});
         }
-    }
+    };
 
-    // 3. Register standalone textures first so models sharing the same .ctex do not create duplicate entries
-    for (const auto& item : scannedAssets)
-    {
-        if (item.type == AssetType::TEXTURE)
-        {
-            std::string stem = fs::path(item.pathStr).stem().generic_string();
-            std::string libTex = (fs::path(libraryDir) / "Textures" / (stem + ".ctex")).generic_string();
-            ResourceManager::Instance().RegisterResource(item.meta.uid, ResourceType::TEXTURE, stem, item.pathStr, libTex);
-        }
-    }
+    processAssetList(textureFiles, AssetType::TEXTURE);
+    processAssetList(modelFiles, AssetType::MODEL);
 
-    for (const auto& item : scannedAssets)
+    SaveTimestamps(libraryDir, timestamps);
+
+    if (App && App->resources)
     {
-        if (item.type == AssetType::MODEL)
+        for (const auto& item : scannedAssets)
         {
-            for (const auto& genFile : item.meta.generatedFiles)
+            if (item.type == AssetType::TEXTURE)
             {
-                std::string genStem = fs::path(genFile).stem().generic_string();
-                if (genFile.ends_with(".cmesh"))
+                std::string stem = fs::path(item.pathStr).stem().generic_string();
+                std::string libTex = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, item.meta.uid, libraryDir);
+                App->resources->RegisterResource(item.meta.uid, ResourceType::TEXTURE, stem, item.pathStr, libTex);
+            }
+        }
+
+        for (const auto& item : scannedAssets)
+        {
+            if (item.type == AssetType::MODEL)
+            {
+                for (const auto& m : item.meta.meshes)
                 {
-                    uint64_t subUid = item.meta.uid ^ (std::hash<std::string>{}(genFile) + 0x9e3779b97f4a7c15ULL);
-                    ResourceManager::Instance().RegisterResource(subUid, ResourceType::MESH, genStem, item.pathStr, genFile);
+                    std::string libMesh = ModuleResources::GetLibraryPath(ResourceType::MESH, m.uid, libraryDir);
+                    App->resources->RegisterResource(m.uid, ResourceType::MESH, m.name, item.pathStr, libMesh);
                 }
-                else if (genFile.ends_with(".ctex"))
+                for (const auto& t : item.meta.textures)
                 {
-                    uint64_t subUid = item.meta.uid ^ (std::hash<std::string>{}(genFile) + 0x517cc1b727220a95ULL);
-                    ResourceManager::Instance().RegisterResource(subUid, ResourceType::TEXTURE, genStem, item.pathStr, genFile);
+                    std::string libTex = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, t.uid, libraryDir);
+                    App->resources->RegisterResource(t.uid, ResourceType::TEXTURE, t.name,
+                                                     t.assetPath.empty() ? item.pathStr : t.assetPath, libTex);
                 }
             }
         }
@@ -454,26 +665,6 @@ bool MetaManager::RegenerateLibrary(const std::string& assetsDir, const std::str
     fs::create_directories(fs::path(libraryDir) / "Textures");
     fs::create_directories(fs::path(libraryDir) / "Models");
 
-    // Clear generatedFiles and reset timestamp on .meta files so all assets are cleanly re-imported
-    for (const auto& entry : fs::recursive_directory_iterator(assetsDir))
-    {
-        if (entry.is_regular_file())
-        {
-            std::string pathStr = entry.path().generic_string();
-            if (pathStr.ends_with(".meta"))
-            {
-                AssetMetadata meta;
-                if (meta.LoadFromFile(pathStr))
-                {
-                    meta.generatedFiles.clear();
-                    meta.lastModified = 0;
-                    meta.SaveToFile(pathStr);
-                }
-            }
-        }
-    }
-
-    // Scan, re-import all assets and register them into ResourceManager
     ScanAssetsAndSyncLibrary(assetsDir, libraryDir);
 
     LOG("[MetaManager] Library regenerated successfully.");
@@ -517,12 +708,18 @@ bool MetaManager::DeleteAsset(const std::string& assetPath, const std::string& l
             }
         }
     }
-
-    ResourceManager::Instance().UnregisterResourceByAssetPath(assetPath);
-    if (meta.uid != 0)
+    if (App && App->resources)
     {
-        ResourceManager::Instance().UnregisterResource(meta.uid);
+        App->resources->UnregisterResourceByAssetPath(assetPath);
+        if (meta.uid != 0)
+        {
+            App->resources->UnregisterResource(meta.uid);
+        }
     }
+
+    auto timestamps = LoadTimestamps(libraryDir);
+    timestamps.erase(fs::path(assetPath).generic_string());
+    SaveTimestamps(libraryDir, timestamps);
 
     if (fs::exists(assetPath))
     {
