@@ -15,7 +15,7 @@ bool ModuleWindow::Init()
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
-    window = SDL_CreateWindow("MotorVJ - Entrega 1", width, height, flags);
+    window = SDL_CreateWindow("MotorVJ - Entrega 2", width, height, flags);
 
     if (window == nullptr)
     {

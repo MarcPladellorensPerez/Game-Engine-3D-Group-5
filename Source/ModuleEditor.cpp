@@ -14,6 +14,7 @@
 #include "EditorCommand.h"
 #include "ModuleResources.h"
 #include "Metadata.h"
+#include <rapidjson/rapidjson.h>
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <cfloat>
@@ -2116,14 +2117,14 @@ void ModuleEditor::DrawAboutWindow()
         return;
     }
 
-    ImGui::Text("MotorVJ - Visualizador de Geometria (Entrega 1)");
-    ImGui::Text("Un motor y visualizador 3D desarrollado para la asignatura de Motores de Videojuegos.");
+    ImGui::Text("MotorVJ - Editor del motor (Entrega 2)");
+    ImGui::Text("Un motor y editor 3D desarrollado para la asignatura de Motores de Videojuegos.");
     ImGui::Separator();
-    
+
     ImGui::Text("Miembros del equipo:");
-    ImGui::BulletText("Marc Pladellorens (Editor UI, Ventanas y Consola)");
-    ImGui::BulletText("Montse Medina (Camara Orbital, Controles y Matematicas)");
-    ImGui::BulletText("Aidan (Modelos 3D, Assimp y Componentes)");
+    ImGui::BulletText("Marc Pladellorens (Editor, escenas, Play/Stop y ventana de Assets)");
+    ImGui::BulletText("Montse Medina (Camara, frustum culling, octree y picking)");
+    ImGui::BulletText("Aidan Albero (Importado, formato propio y gestion de recursos)");
     ImGui::Separator();
 
     int sdlVer = SDL_GetVersion();
@@ -2134,13 +2135,14 @@ void ModuleEditor::DrawAboutWindow()
     ImGui::BulletText("DevIL (Developer's Image Library)");
     ImGui::BulletText("Assimp (Open Asset Import Library)");
     ImGui::BulletText("GLM (OpenGL Mathematics)");
+    ImGui::BulletText("RapidJSON %s", RAPIDJSON_VERSION_STRING);
     ImGui::Separator();
 
     ImGui::Text("Licencia:");
     ImGui::TextWrapped("Este proyecto esta bajo la Licencia MIT. Consulta el repositorio para mas detalles.");
     if (ImGui::Button("Ver Licencia en GitHub"))
     {
-        SDL_OpenURL("https://github.com/MarcPladellorensPerez/Game-Engine-3D-Group-5/blob/main/LICENSE");
+        SDL_OpenURL("https://github.com/MarcPladellorensPerez/Game-Engine-3D-Group-5/blob/main/LICENCE.md");
     }
 
     ImGui::End();
