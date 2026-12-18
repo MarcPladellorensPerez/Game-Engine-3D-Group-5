@@ -5,10 +5,70 @@
 #include "ModuleEditor.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
+#include "ComponentMesh.h"
 #include "ComponentCamera.h"
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
+#include <cmath>
+
+static bool ComputeHierarchyBounds(const GameObject* go, glm::vec3& outMin, glm::vec3& outMax)
+{
+    if (!go) return false;
+
+    bool hasBounds = false;
+    const ComponentTransform* transform = go->GetComponent<ComponentTransform>();
+    const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+
+    if (transform && mesh && mesh->GetVertexCount() > 0)
+    {
+        const glm::mat4 global = transform->GetGlobalMatrix();
+        const glm::vec3 lMin = mesh->GetAABBMin();
+        const glm::vec3 lMax = mesh->GetAABBMax();
+
+        for (int i = 0; i < 8; ++i)
+        {
+            const glm::vec3 corner(
+                (i & 1) ? lMax.x : lMin.x,
+                (i & 2) ? lMax.y : lMin.y,
+                (i & 4) ? lMax.z : lMin.z
+            );
+            const glm::vec3 worldCorner = glm::vec3(global * glm::vec4(corner, 1.0f));
+            if (!hasBounds)
+            {
+                outMin = worldCorner;
+                outMax = worldCorner;
+                hasBounds = true;
+            }
+            else
+            {
+                outMin = glm::min(outMin, worldCorner);
+                outMax = glm::max(outMax, worldCorner);
+            }
+        }
+    }
+
+    for (const GameObject* child : go->GetChildren())
+    {
+        glm::vec3 childMin(0.0f), childMax(0.0f);
+        if (ComputeHierarchyBounds(child, childMin, childMax))
+        {
+            if (!hasBounds)
+            {
+                outMin = childMin;
+                outMax = childMax;
+                hasBounds = true;
+            }
+            else
+            {
+                outMin = glm::min(outMin, childMin);
+                outMax = glm::max(outMax, childMax);
+            }
+        }
+    }
+
+    return hasBounds;
+}
  
 ModuleCamera::ModuleCamera()
     : editorCamera(std::make_unique<ComponentCamera>(nullptr))
@@ -88,6 +148,8 @@ void ModuleCamera::Focus(const glm::vec3& target, float distance)
 void ModuleCamera::FocusOnModel()
 {
     glm::vec3 target(0.0f, 2.0f, 0.0f);
+    float distance = 14.0f;
+
     if (App && App->scene)
     {
         GameObject* targetGO = App->scene->GetSelectedGameObject();
@@ -98,16 +160,27 @@ void ModuleCamera::FocusOnModel()
 
         if (targetGO)
         {
-            ComponentTransform* transform = targetGO->GetComponent<ComponentTransform>();
-            if (transform)
+            glm::vec3 minB(0.0f), maxB(0.0f);
+            if (ComputeHierarchyBounds(targetGO, minB, maxB))
             {
-                glm::vec3 worldPos = glm::vec3(transform->GetGlobalMatrix()[3]);
-                target = worldPos + glm::vec3(0.0f, 2.0f, 0.0f);
+                target = (minB + maxB) * 0.5f;
+                const float radius = glm::max(glm::length((maxB - minB) * 0.5f), 0.5f);
+                const float halfVFov = glm::radians(GetFOV()) * 0.5f;
+                const float halfHFov = glm::radians(GetHorizontalFOV()) * 0.5f;
+                const float halfMinFov = glm::max(glm::min(halfVFov, halfHFov), 0.05f);
+                distance = (radius / std::sin(halfMinFov)) * 1.15f;
+                distance = glm::clamp(distance, 1.5f, GetFarPlane() * 0.8f);
+            }
+            else if (const ComponentTransform* transform = targetGO->GetComponent<ComponentTransform>())
+            {
+                target = glm::vec3(transform->GetGlobalMatrix()[3]);
+                distance = 6.0f;
             }
         }
     }
-    Focus(target, 14.0f);
-    LOG("Camera focused on model at (%.1f, %.1f, %.1f)", target.x, target.y, target.z);
+
+    Focus(target, distance);
+    LOG("Camera focused on model at (%.1f, %.1f, %.1f), dist=%.1f", target.x, target.y, target.z, distance);
 }
 
 glm::mat4 ModuleCamera::GetViewMatrix() const
@@ -209,6 +282,25 @@ const glm::vec4& ModuleCamera::GetBackgroundColor() const
     return editorCamera->GetBackgroundColor();
 }
 
+void ModuleCamera::ApplyZoom(float zoomAmount)
+{
+    const float minDistance = 0.5f;
+    const float dist = glm::length(Reference - Position);
+
+    if (zoomAmount > 0.0f)
+    {
+        const float maxStep = glm::max(0.0f, dist - minDistance);
+        const float step = glm::min(zoomAmount, maxStep);
+        Position += Front * step;
+    }
+    else
+    {
+        Position += Front * zoomAmount;
+    }
+
+    CalculateViewMatrix();
+}
+
 UpdateStatus ModuleCamera::Update()
 {
     static uint64_t lastCounter = 0;
@@ -256,29 +348,33 @@ UpdateStatus ModuleCamera::Update()
         }
     }
 
+    bool wasOrbiting = isOrbiting;
+    bool wasNavigating = IsNavigating();
+
     if (altHeld && lmbPressed)
     {
         isOrbiting = true;
         isFreeLooking = false;
         isPanning = false;
+        isZooming = false;
     }
     else if (mmbPressed || (altHeld && mmbPressed))
     {
         isPanning = true;
         isOrbiting = false;
         isFreeLooking = false;
+        isZooming = false;
     }
     else if (rmbPressed && !altHeld)
     {
         isFreeLooking = true;
         isOrbiting = false;
         isPanning = false;
+        isZooming = false;
     }
     else if (altHeld && rmbPressed)
     {
-        float zoomDelta = mouseY * sensitivity * 0.5f;
-        Position += Front * zoomDelta;
-        CalculateViewMatrix();
+        isZooming = true;
         isFreeLooking = false;
         isOrbiting = false;
         isPanning = false;
@@ -288,9 +384,10 @@ UpdateStatus ModuleCamera::Update()
         isFreeLooking = false;
         isOrbiting = false;
         isPanning = false;
+        isZooming = false;
     }
 
-    bool needRelativeMouse = (isFreeLooking || isOrbiting || isPanning);
+    bool needRelativeMouse = IsNavigating();
     if (needRelativeMouse != relativeMouseActive)
     {
         if (App && App->window && App->window->GetWindow())
@@ -300,11 +397,35 @@ UpdateStatus ModuleCamera::Update()
         }
     }
 
+    // Discard relative delta on the transition frame to avoid initial cursor jump
+    if (!wasNavigating && needRelativeMouse)
+    {
+        mouseX = 0.0f;
+        mouseY = 0.0f;
+    }
+
+    // Lock orbit pivot to the selected object's center when starting an orbit
+    if (!wasOrbiting && isOrbiting && App && App->scene)
+    {
+        if (GameObject* sel = App->scene->GetSelectedGameObject())
+        {
+            glm::vec3 minB(0.0f), maxB(0.0f);
+            if (ComputeHierarchyBounds(sel, minB, maxB))
+            {
+                Reference = (minB + maxB) * 0.5f;
+            }
+            else if (const ComponentTransform* tr = sel->GetComponent<ComponentTransform>())
+            {
+                Reference = glm::vec3(tr->GetGlobalMatrix()[3]);
+            }
+        }
+    }
+
     if (isFreeLooking)
     {
         yaw += mouseX * sensitivity * (invertX ? -1.0f : 1.0f);
         pitch -= mouseY * sensitivity * (invertY ? -1.0f : 1.0f);
-        pitch = glm::clamp(pitch, -89.0f, 89.0f);
+        pitch = glm::clamp(pitch, -85.0f, 85.0f);
 
         RecalculateVectorsFromAngles();
 
@@ -321,13 +442,14 @@ UpdateStatus ModuleCamera::Update()
         if (keyboard[SDL_SCANCODE_Q]) Position -= glm::vec3(0.0f, 1.0f, 0.0f) * currentSpeed * deltaTime;
         if (keyboard[SDL_SCANCODE_E]) Position += glm::vec3(0.0f, 1.0f, 0.0f) * currentSpeed * deltaTime;
 
-        Reference = Position + Front * 10.0f;
+        const float refDist = glm::max(glm::length(Reference - Position), 1.0f);
+        Reference = Position + Front * refDist;
         CalculateViewMatrix();
     }
     else if (isOrbiting)
     {
-        float angleX = mouseX * sensitivity * (invertX ? -1.0f : 1.0f);
-        float angleY = -mouseY * sensitivity * (invertY ? -1.0f : 1.0f);
+        const float angleX = mouseX * sensitivity * (invertX ? -1.0f : 1.0f);
+        const float angleY = -mouseY * sensitivity * (invertY ? -1.0f : 1.0f);
 
         glm::vec3 offset = Position - Reference;
         float dist = glm::length(offset);
@@ -337,58 +459,47 @@ UpdateStatus ModuleCamera::Update()
             offset = glm::vec3(0.0f, 0.0f, 1.0f);
         }
 
-        // Spherical coordinates around Reference: yaw (azimuth) and pitch (elevation)
-        float currentYaw = glm::degrees(atan2(offset.z, offset.x));
-        float currentPitch = glm::degrees(asin(glm::clamp(offset.y / dist, -0.999f, 0.999f)));
+        const float currentPitch = glm::degrees(asin(glm::clamp(offset.y / dist, -0.999f, 0.999f)));
+        const float clampedPitch = glm::clamp(currentPitch + angleY, -85.0f, 85.0f);
+        const float deltaPitch = clampedPitch - currentPitch;
 
-        currentYaw += angleX;
-        currentPitch += angleY;
-        currentPitch = glm::clamp(currentPitch, -89.0f, 89.0f);
+        glm::mat4 rot(1.0f);
+        rot = glm::rotate(rot, -glm::radians(angleX), glm::vec3(0.0f, 1.0f, 0.0f));
+        rot = glm::rotate(rot, -glm::radians(deltaPitch), Right);
 
-        // Compute new position maintaining distance
-        glm::vec3 newOffset;
-        newOffset.x = dist * cos(glm::radians(currentPitch)) * cos(glm::radians(currentYaw));
-        newOffset.y = dist * sin(glm::radians(currentPitch));
-        newOffset.z = dist * cos(glm::radians(currentPitch)) * sin(glm::radians(currentYaw));
+        offset = glm::vec3(rot * glm::vec4(offset, 0.0f));
+        Position = Reference + offset;
 
-        Position = Reference + newOffset;
-        Front = glm::normalize(Reference - Position);
-        Right = glm::normalize(glm::cross(Front, glm::vec3(0.0f, 1.0f, 0.0f)));
+        Front = glm::normalize(glm::vec3(rot * glm::vec4(Front, 0.0f)));
+        const glm::vec3 upGuide = (glm::abs(glm::dot(Front, glm::vec3(0.0f, 1.0f, 0.0f))) > 0.999f)
+                                  ? glm::vec3(0.0f, 0.0f, 1.0f)
+                                  : glm::vec3(0.0f, 1.0f, 0.0f);
+        Right = glm::normalize(glm::cross(Front, upGuide));
         Up = glm::normalize(glm::cross(Right, Front));
+
         RecalculateAnglesFromVectors();
         CalculateViewMatrix();
     }
     else if (isPanning)
     {
-        glm::vec3 panDelta = (-Right * mouseX + Up * mouseY) * (panSpeed * 0.005f);
+        const float dist = glm::max(glm::length(Reference - Position), 1.0f);
+        const glm::vec3 panDelta = (-Right * mouseX + Up * mouseY) * (panSpeed * 0.0008f * dist);
         Position += panDelta;
         Reference += panDelta;
         CalculateViewMatrix();
     }
+    else if (isZooming)
+    {
+        const float dist = glm::max(glm::length(Reference - Position), 1.0f);
+        const float zoomDelta = -mouseY * sensitivity * 0.02f * dist;
+        ApplyZoom(zoomDelta);
+    }
 
     if ((!io.WantCaptureMouse || sceneHovered) && io.MouseWheel != 0.0f)
     {
-        float wheelDelta = io.MouseWheel * zoomSpeed;
-        glm::vec3 toRef = Reference - Position;
-        float dist = glm::length(toRef);
-
-        if (wheelDelta > 0.0f) 
-        {
-            if (dist > 1.0f)
-            {
-                float step = glm::min(wheelDelta, dist - 0.5f);
-                Position += Front * step;
-            }
-            else
-            {
-                Position += Front * wheelDelta;
-            }
-        }
-        else 
-        {
-            Position += Front * wheelDelta;
-        }
-        CalculateViewMatrix();
+        const float dist = glm::max(glm::length(Reference - Position), 1.0f);
+        const float wheelDelta = io.MouseWheel * zoomSpeed * (0.15f * dist);
+        ApplyZoom(wheelDelta);
     }
 
     static bool fKeyPressedLast = false;

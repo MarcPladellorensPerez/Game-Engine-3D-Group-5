@@ -45,7 +45,8 @@ public:
     bool IsFreeLooking() const { return isFreeLooking; }
     bool IsOrbiting() const { return isOrbiting; }
     bool IsPanning() const { return isPanning; }
-    bool IsNavigating() const { return isFreeLooking || isOrbiting || isPanning; }
+    bool IsZooming() const { return isZooming; }
+    bool IsNavigating() const { return isFreeLooking || isOrbiting || isPanning || isZooming; }
 
     void CalculateViewMatrix();
     void CalculateProjectionMatrix();
@@ -68,6 +69,7 @@ public:
 private:
     void RecalculateVectorsFromAngles();
     void RecalculateAnglesFromVectors();
+    void ApplyZoom(float zoomAmount);
 
     std::unique_ptr<ComponentCamera> editorCamera;
 
@@ -77,5 +79,6 @@ private:
     bool isFreeLooking = false;
     bool isOrbiting = false;
     bool isPanning = false;
+    bool isZooming = false;
     bool relativeMouseActive = false;
 };
