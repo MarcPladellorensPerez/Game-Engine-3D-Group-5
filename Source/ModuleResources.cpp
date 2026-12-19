@@ -1,10 +1,10 @@
 #include "ModuleResources.h"
 #include "Metadata.h"
 #include "CustomFormat.h"
+#include "TextureImporter.h"
 #include "Globals.h"
 #include <glad/glad.h>
-#include <IL/il.h>
-#include <IL/ilu.h>
+#include <chrono>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -19,6 +19,7 @@ bool ResourceMesh::Load()
 {
     if (isLoaded) return true;
 
+    auto startTime = std::chrono::high_resolution_clock::now();
     if (!CustomFormat::LoadMesh(libraryPath, vertices, indices, aabbMin, aabbMax))
     {
         LOG("[ModuleResources] Failed to load binary mesh from: %s", libraryPath.c_str());
@@ -51,8 +52,10 @@ bool ResourceMesh::Load()
     glBindVertexArray(0);
 
     isLoaded = true;
-    LOG("[ModuleResources] Loaded ResourceMesh '%s' into GPU memory (VAO: %u, Vertices: %zu)",
-        name.c_str(), VAO, vertices.size());
+    auto endTime = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+    LOG("[ModuleResources] Loaded ResourceMesh '%s' from Library in %.2f ms (VAO: %u, Vertices: %zu)",
+        name.c_str(), elapsedMs, VAO, vertices.size());
     return true;
 }
 
@@ -70,100 +73,62 @@ void ResourceMesh::Unload()
     }
 }
 
-static bool g_rmDevILInit = false;
-static void EnsureRMDevIL()
-{
-    if (!g_rmDevILInit)
-    {
-        ilInit();
-        iluInit();
-        g_rmDevILInit = true;
-    }
-}
-
 bool ResourceTexture::Load()
 {
     if (isLoaded) return true;
 
-    if (libraryPath.ends_with(".ctex") && fs::exists(libraryPath))
+    if (!libraryPath.ends_with(".ctex") || !fs::exists(libraryPath))
     {
-        std::vector<unsigned char> data;
-        if (CustomFormat::LoadTexture(libraryPath, width, height, channels, data) && !data.empty())
+        LOG("[ModuleResources] Missing custom texture in Library: %s", libraryPath.c_str());
+        return false;
+    }
+
+    auto startTime = std::chrono::high_resolution_clock::now();
+    std::vector<unsigned char> data;
+    if (!CustomFormat::LoadTexture(libraryPath, width, height, channels, data) || data.empty())
+    {
+        LOG("[ModuleResources] Failed to load ResourceTexture from Library: %s", libraryPath.c_str());
+        return false;
+    }
+
+    GLenum format = (channels == 4) ? GL_RGBA : GL_RGB;
+    glGenTextures(1, &textureID);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+
+    GLint wrap = GL_REPEAT;
+    GLint minFilter = GL_LINEAR_MIPMAP_LINEAR;
+    GLint magFilter = GL_LINEAR;
+
+    if (!assetsPath.empty())
+    {
+        std::string metaPath = MetaManager::GetMetaPath(assetsPath);
+        AssetMetadata meta;
+        if (meta.LoadFromFile(metaPath))
         {
-            GLenum format = (channels == 4) ? GL_RGBA : GL_RGB;
-            glGenTextures(1, &textureID);
-            glBindTexture(GL_TEXTURE_2D, textureID);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data.data());
-            glGenerateMipmap(GL_TEXTURE_2D);
-
-            GLint wrap = GL_REPEAT;
-            GLint minFilter = GL_LINEAR_MIPMAP_LINEAR;
-            GLint magFilter = GL_LINEAR;
-
-            if (!assetsPath.empty())
+            if (meta.texOptions.wrapMode == 1) wrap = GL_CLAMP_TO_EDGE;
+            if (meta.texOptions.filterMode == 1)
             {
-                std::string metaPath = MetaManager::GetMetaPath(assetsPath);
-                AssetMetadata meta;
-                if (meta.LoadFromFile(metaPath))
-                {
-                    if (meta.texOptions.wrapMode == 1) wrap = GL_CLAMP_TO_EDGE;
-                    if (meta.texOptions.filterMode == 1)
-                    {
-                        minFilter = GL_NEAREST_MIPMAP_NEAREST;
-                        magFilter = GL_NEAREST;
-                    }
-                }
+                minFilter = GL_NEAREST_MIPMAP_NEAREST;
+                magFilter = GL_NEAREST;
             }
-
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter);
-            glBindTexture(GL_TEXTURE_2D, 0);
-
-            isLoaded = true;
-            LOG("[ModuleResources] Loaded ResourceTexture '%s' into GPU memory (ID: %u, %dx%d)",
-                name.c_str(), textureID, width, height);
-            return true;
         }
     }
 
-    std::string fallbackPath = (!assetsPath.empty() && fs::exists(assetsPath)) ? assetsPath : libraryPath;
-    if (!fallbackPath.empty() && fs::exists(fallbackPath))
-    {
-        EnsureRMDevIL();
-        ILuint imgId = 0;
-        ilGenImages(1, &imgId);
-        ilBindImage(imgId);
-        if (ilLoadImage(fallbackPath.c_str()))
-        {
-            ilConvertImage(IL_RGBA, IL_UNSIGNED_BYTE);
-            width = ilGetInteger(IL_IMAGE_WIDTH);
-            height = ilGetInteger(IL_IMAGE_HEIGHT);
-            channels = 4;
-            unsigned char* pixData = ilGetData();
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter);
+    glBindTexture(GL_TEXTURE_2D, 0);
 
-            glGenTextures(1, &textureID);
-            glBindTexture(GL_TEXTURE_2D, textureID);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixData);
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glBindTexture(GL_TEXTURE_2D, 0);
-
-            ilDeleteImages(1, &imgId);
-            isLoaded = true;
-            return true;
-        }
-        ilDeleteImages(1, &imgId);
-    }
-
-    LOG("[ModuleResources] Failed to load ResourceTexture: %s", libraryPath.c_str());
-    return false;
+    isLoaded = true;
+    auto endTime = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+    LOG("[ModuleResources] Loaded ResourceTexture '%s' from Library in %.2f ms (ID: %u, %dx%d)",
+        name.c_str(), elapsedMs, textureID, width, height);
+    return true;
 }
 
 void ResourceTexture::Unload()
@@ -186,6 +151,7 @@ ModuleResources::~ModuleResources() {}
 bool ModuleResources::Init()
 {
     LOG("[ModuleResources] Initializing ModuleResources and syncing Library...");
+    TextureImporter::Init();
     MetaManager::ScanAssetsAndSyncLibrary("assets", "Library");
     return true;
 }

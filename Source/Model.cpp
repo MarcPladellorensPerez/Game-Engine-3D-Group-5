@@ -1,6 +1,7 @@
 #include "Model.h"
 #include "Metadata.h"
 #include "ModuleResources.h"
+#include "TextureImporter.h"
 #include "GameObject.h"
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
@@ -13,12 +14,11 @@
 #include <assimp/config.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <IL/il.h>
-#include <IL/ilu.h>
 #include <filesystem>
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
+#include <chrono>
 #include <cmath>
 
 namespace fs = std::filesystem;
@@ -85,41 +85,9 @@ static glm::vec3 QuatToEulerXYZDegrees(const aiQuaternion& q)
     return glm::degrees(glm::vec3(rx, ry, rz));
 }
 
-static bool g_modelDevILInit = false;
-static void EnsureModelDevIL()
+static bool ExportTextureToCustomFormat(const std::string& imagePath, const TextureImportOptions& options, const std::string& outCtexPath)
 {
-    if (!g_modelDevILInit)
-    {
-        ilInit();
-        iluInit();
-        ilEnable(IL_ORIGIN_SET);
-        ilOriginFunc(IL_ORIGIN_UPPER_LEFT);
-        g_modelDevILInit = true;
-    }
-}
-
-static bool ExportTextureToCustomFormat(const std::string& imagePath, const std::string& outCtexPath)
-{
-    EnsureModelDevIL();
-    ILuint imgId = 0;
-    ilGenImages(1, &imgId);
-    ilBindImage(imgId);
-    if (ilLoadImage(imagePath.c_str()))
-    {
-        ilConvertImage(IL_RGBA, IL_UNSIGNED_BYTE);
-        if (ilGetInteger(IL_IMAGE_ORIGIN) != IL_ORIGIN_UPPER_LEFT)
-        {
-            iluFlipImage();
-        }
-        int w = ilGetInteger(IL_IMAGE_WIDTH);
-        int h = ilGetInteger(IL_IMAGE_HEIGHT);
-        unsigned char* data = ilGetData();
-        bool ok = CustomFormat::SaveTexture(outCtexPath, w, h, 4, data);
-        ilDeleteImages(1, &imgId);
-        return ok;
-    }
-    ilDeleteImages(1, &imgId);
-    return false;
+    return TextureImporter::Import(imagePath, options, outCtexPath);
 }
 
 struct ExportContext
@@ -147,12 +115,14 @@ static uint64_t ExportTextureBySource(ExportContext& ctx, const std::string& res
     }
 
     uint64_t texUID = 0;
+    TextureImportOptions texOptions;
     if (fs::exists(MetaManager::GetMetaPath(resolvedSource)) ||
         normSource.rfind("assets/", 0) == 0)
     {
         AssetMetadata texMeta;
         MetaManager::CreateOrLoadMeta(normSource, texMeta);
         texUID = texMeta.uid;
+        texOptions = texMeta.texOptions;
     }
     else
     {
@@ -163,7 +133,7 @@ static uint64_t ExportTextureBySource(ExportContext& ctx, const std::string& res
     std::string texBinaryPath = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, texUID, ctx.outputDir);
     if (!fs::exists(texBinaryPath))
     {
-        ExportTextureToCustomFormat(resolvedSource, texBinaryPath);
+        ExportTextureToCustomFormat(resolvedSource, texOptions, texBinaryPath);
     }
 
     ctx.exportedTextures[normSource] = texUID;
@@ -339,6 +309,8 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
     if (modelMeta.uid == 0) modelMeta.uid = MetaManager::GenerateUID();
     const MeshImportOptions& effectiveOptions = modelMeta.meshOptions;
 
+    auto totalStart = std::chrono::high_resolution_clock::now();
+
     fs::path srcPath(sourceModelPath);
     std::string modelName = srcPath.stem().generic_string();
     outModelFile = ModuleResources::GetLibraryPath(ResourceType::MODEL, modelMeta.uid, outputDir);
@@ -347,12 +319,15 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
     importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
     unsigned int flags = aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GenNormals;
+    auto assimpStart = std::chrono::high_resolution_clock::now();
     const aiScene* scene = importer.ReadFile(sourceModelPath, flags);
+    auto assimpEnd = std::chrono::high_resolution_clock::now();
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode)
     {
         LOG("ERROR::ASSIMP: %s", importer.GetErrorString());
         return false;
     }
+    double assimpMs = std::chrono::duration<double, std::milli>(assimpEnd - assimpStart).count();
 
     fs::create_directories(fs::path(outputDir) / "Meshes");
     fs::create_directories(fs::path(outputDir) / "Textures");
@@ -403,7 +378,15 @@ bool Model::ExportToCustomFormat(const std::string& sourceModelPath,
         rootNode.rotationEuler.x += 90.0f;
     }
 
-    return CustomFormat::SaveModel(outModelFile, rootNode);
+    bool saved = CustomFormat::SaveModel(outModelFile, rootNode);
+    if (saved)
+    {
+        auto totalEnd = std::chrono::high_resolution_clock::now();
+        double totalMs = std::chrono::duration<double, std::milli>(totalEnd - totalStart).count();
+        LOG("[ModelImporter] Imported '%s' -> '%s' (Assimp: %.2f ms, Total export: %.2f ms)",
+            sourceModelPath.c_str(), outModelFile.c_str(), assimpMs, totalMs);
+    }
+    return saved;
 }
 
 static GameObject* BuildGOFromNode(const CustomModelNode& node, GameObject* parent)
@@ -443,11 +426,16 @@ static GameObject* BuildGOFromNode(const CustomModelNode& node, GameObject* pare
 
 GameObject* Model::LoadFromCustomModel(const std::string& customModelPath, GameObject* parent)
 {
+    auto startTime = std::chrono::high_resolution_clock::now();
     CustomModelNode rootNode;
     if (!CustomFormat::LoadModel(customModelPath, rootNode))
     {
         LOG("[Model] Failed to load custom model from %s", customModelPath.c_str());
         return nullptr;
     }
-    return BuildGOFromNode(rootNode, parent);
+    GameObject* rootGO = BuildGOFromNode(rootNode, parent);
+    auto endTime = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+    LOG("[ModelImporter] Loaded custom model '%s' in %.2f ms", customModelPath.c_str(), elapsedMs);
+    return rootGO;
 }

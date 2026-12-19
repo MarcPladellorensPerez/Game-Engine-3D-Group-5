@@ -178,7 +178,7 @@ GameObject* GameObject::Clone(GameObject* newParent, bool appendCopySuffix, bool
             }
             else if (srcTexture->GetPath() != "None" && !srcTexture->GetPath().empty())
             {
-                copyTexture->LoadTexture(srcTexture->GetPath());
+                copyTexture->SetResourceTexture(srcTexture->GetPath());
             }
             else if (srcTexture->GetTextureID() != 0)
             {

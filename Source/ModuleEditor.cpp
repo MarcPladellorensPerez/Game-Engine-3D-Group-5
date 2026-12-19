@@ -13,6 +13,7 @@
 #include "ComponentCamera.h"
 #include "EditorCommand.h"
 #include "ModuleResources.h"
+#include "TextureImporter.h"
 #include "Metadata.h"
 #include <rapidjson/rapidjson.h>
 #include <SDL3/SDL.h>
@@ -27,7 +28,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
-#include <IL/il.h>
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -1532,9 +1532,18 @@ void ModuleEditor::DrawInspectorWindow()
             static char texPathBuf[256] = "assets/Baker_house.png";
             ImGui::InputText("##LoadTexPath", texPathBuf, sizeof(texPathBuf));
             ImGui::SameLine();
-            if (ImGui::Button("Load Texture"))
+            if (ImGui::Button("Load Texture") && App && App->resources)
             {
-                compTex->LoadTexture(texPathBuf);
+                uint64_t uid = App->resources->FindUIDByLibraryPath(texPathBuf);
+                if (uid == 0) uid = App->resources->Find(texPathBuf);
+                if (uid == 0 && std::filesystem::exists(texPathBuf))
+                {
+                    uid = App->resources->ImportFile(texPathBuf);
+                }
+                if (uid != 0)
+                {
+                    compTex->SetResourceTexture(uid);
+                }
             }
 
             ImGui::Checkbox("Checker Texture (White & Black)", &compTex->showChecker);
@@ -2069,11 +2078,7 @@ void ModuleEditor::DrawConfigurationWindow()
         int sdlVer = SDL_GetVersion();
         ImGui::Text("SDL Version: %d.%d.%d", SDL_VERSIONNUM_MAJOR(sdlVer), SDL_VERSIONNUM_MINOR(sdlVer), SDL_VERSIONNUM_MICRO(sdlVer));
 
-        ILint devilVer = ilGetInteger(IL_VERSION_NUM);
-        int devILMajor = devilVer / 100;
-        int devILMinor = (devilVer / 10) % 10;
-        int devILPatch = devilVer % 10;
-        ImGui::Text("DevIL Version: %d.%d.%d", devILMajor, devILMinor, devILPatch);
+        ImGui::Text("DevIL Version: %s", TextureImporter::GetVersionString().c_str());
         ImGui::Separator();
 
         ImGui::Text("CPUs: %d Cores", SDL_GetNumLogicalCPUCores());
@@ -2132,7 +2137,7 @@ void ModuleEditor::DrawAboutWindow()
     ImGui::BulletText("SDL3 v%d.%d.%d", SDL_VERSIONNUM_MAJOR(sdlVer), SDL_VERSIONNUM_MINOR(sdlVer), SDL_VERSIONNUM_MICRO(sdlVer));
     ImGui::BulletText("OpenGL 4.6 (glad)");
     ImGui::BulletText("Dear ImGui %s", IMGUI_VERSION);
-    ImGui::BulletText("DevIL (Developer's Image Library)");
+    ImGui::BulletText("%s (Developer's Image Library)", TextureImporter::GetVersionString().c_str());
     ImGui::BulletText("Assimp (Open Asset Import Library)");
     ImGui::BulletText("GLM (OpenGL Mathematics)");
     ImGui::BulletText("RapidJSON %s", RAPIDJSON_VERSION_STRING);

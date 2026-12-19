@@ -4,23 +4,9 @@
 #include "ModuleResources.h"
 #include "Globals.h"
 #include <glad/glad.h>
-#include <IL/il.h>
-#include <IL/ilu.h>
+#include <iostream>
 #include <filesystem>
 #include <rapidjson/document.h>
-
-static bool devILInitialized = false;
-
-static void EnsureDevILInit()
-{
-    if (!devILInitialized)
-    {
-        ilInit();
-        iluInit();
-        devILInitialized = true;
-        LOG("Initialized DevIL image library");
-    }
-}
 
 ComponentTexture::ComponentTexture(GameObject* owner)
     : Component(owner, ComponentType::TEXTURE)
@@ -146,85 +132,6 @@ void ComponentTexture::SetTexture(unsigned int id, const std::string& filepath, 
     ownsTexture = false;
 }
 
-bool ComponentTexture::LoadTexture(const std::string& filepath)
-{
-    std::string finalPath = filepath;
-    if (!std::filesystem::exists(finalPath))
-    {
-        size_t lastSlash = filepath.find_last_of("/\\");
-        std::string baseName = (lastSlash != std::string::npos) ? filepath.substr(lastSlash + 1) : filepath;
-        std::string alt = "assets/" + baseName;
-        if (std::filesystem::exists(alt))
-        {
-            finalPath = alt;
-        }
-    }
-
-    uint64_t foundUid = (App && App->resources) ? App->resources->Find(finalPath) : 0;
-    if (foundUid != 0)
-    {
-        ResourceTexture* res = App->resources->RequestTexture(foundUid);
-        if (res && res->textureID != 0)
-        {
-            CleanUp();
-            textureUID = res->uid;
-            hasResourceRef = true;
-            textureID = res->textureID;
-            width = res->width;
-            height = res->height;
-            channels = res->channels;
-            path = res->assetsPath.empty() ? res->libraryPath : res->assetsPath;
-            ownsTexture = false;
-            return true;
-        }
-        else if (res)
-        {
-            App->resources->ReleaseResource(res->uid);
-        }
-    }
-
-    EnsureDevILInit();
-    CleanUp();
-
-    // Load with DevIL (supports DDS, PNG, TGA, JPG, etc.)
-    ILuint imgId = 0;
-    ilGenImages(1, &imgId);
-    ilBindImage(imgId);
-
-    if (ilLoadImage(finalPath.c_str()))
-    {
-        ilConvertImage(IL_RGBA, IL_UNSIGNED_BYTE);
-        int w = ilGetInteger(IL_IMAGE_WIDTH);
-        int h = ilGetInteger(IL_IMAGE_HEIGHT);
-        unsigned char* data = ilGetData();
-
-        glGenTextures(1, &textureID);
-        glBindTexture(GL_TEXTURE_2D, textureID);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glBindTexture(GL_TEXTURE_2D, 0);
-
-        ilDeleteImages(1, &imgId);
-
-        width = w;
-        height = h;
-        channels = 4;
-        path = finalPath;
-        ownsTexture = true;
-
-        LOG("[DevIL] Loaded texture successfully: %s (%dx%d, %d channels)", finalPath.c_str(), width, height, channels);
-        return true;
-    }
-
-    ilDeleteImages(1, &imgId);
-    LOG("ERROR::TEXTURE: Failed to load texture at %s", filepath.c_str());
-    return false;
-}
 
 bool ComponentTexture::LoadFromCustomFile(const std::string& filepath)
 {

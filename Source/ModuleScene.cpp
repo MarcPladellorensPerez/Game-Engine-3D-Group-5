@@ -266,6 +266,20 @@ void ModuleScene::ApplyTextureToSelected(const std::string& texturePath)
         return;
     }
 
+    if (!App || !App->resources) return;
+
+    uint64_t texUID = App->resources->FindUIDByLibraryPath(texturePath);
+    if (texUID == 0) texUID = App->resources->Find(texturePath);
+    if (texUID == 0 && std::filesystem::exists(texturePath))
+    {
+        texUID = App->resources->ImportFile(texturePath);
+    }
+    if (texUID == 0)
+    {
+        LOG("[WARNING] Texture resource not found for '%s'", texturePath.c_str());
+        return;
+    }
+
     auto applyTexToGO = [&](GameObject* go) {
         if (!go) return;
         ComponentTexture* tex = go->GetComponent<ComponentTexture>();
@@ -275,7 +289,7 @@ void ModuleScene::ApplyTextureToSelected(const std::string& texturePath)
         }
         if (tex)
         {
-            tex->LoadTexture(texturePath);
+            tex->SetResourceTexture(texUID);
         }
     };
 

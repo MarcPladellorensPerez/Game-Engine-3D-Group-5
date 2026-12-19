@@ -10,7 +10,6 @@ public:
     ComponentTexture(GameObject* owner);
     virtual ~ComponentTexture();
 
-    bool LoadTexture(const std::string& filepath);
     bool LoadFromCustomFile(const std::string& filepath);
     bool SaveToCustomFile(const std::string& filepath) const;
     void SetTexture(unsigned int id, const std::string& filepath, int w, int h);

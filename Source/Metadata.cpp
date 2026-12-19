@@ -1,14 +1,13 @@
 #include "Metadata.h"
 #include "Application.h"
 #include "ModuleResources.h"
+#include "TextureImporter.h"
 #include "Globals.h"
 #include "Model.h"
 #include "CustomFormat.h"
 #include <rapidjson/document.h>
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
-#include <IL/il.h>
-#include <IL/ilu.h>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -20,17 +19,6 @@
 #include <algorithm>
 
 namespace fs = std::filesystem;
-
-static bool g_devILInitialized = false;
-static void EnsureDevIL()
-{
-    if (!g_devILInitialized)
-    {
-        ilInit();
-        iluInit();
-        g_devILInitialized = true;
-    }
-}
 
 static uint64_t GetFileTimestamp(const std::string& path)
 {
@@ -401,39 +389,11 @@ bool MetaManager::ImportAssetToLibrary(const std::string& assetPath, AssetMetada
     else if (meta.type == AssetType::TEXTURE)
     {
         std::string outTexFile = ModuleResources::GetLibraryPath(ResourceType::TEXTURE, meta.uid, libraryDir);
-
-        EnsureDevIL();
-        ilEnable(IL_ORIGIN_SET);
-        ilOriginFunc(IL_ORIGIN_UPPER_LEFT);
-        ILuint imgId = 0;
-        ilGenImages(1, &imgId);
-        ilBindImage(imgId);
-
-        bool saved = false;
-        if (ilLoadImage(assetPath.c_str()))
+        if (TextureImporter::Import(assetPath, meta.texOptions, outTexFile))
         {
-            ilConvertImage(IL_RGBA, IL_UNSIGNED_BYTE);
-            int w = ilGetInteger(IL_IMAGE_WIDTH);
-            int h = ilGetInteger(IL_IMAGE_HEIGHT);
-            int comp = 4;
-            if (ilGetInteger(IL_IMAGE_ORIGIN) != IL_ORIGIN_UPPER_LEFT)
-            {
-                iluFlipImage();
-            }
-            if (meta.texOptions.flipY) iluFlipImage();
-            if (meta.texOptions.flipX) iluMirror();
-
-            unsigned char* data = ilGetData();
-            if (data && CustomFormat::SaveTexture(outTexFile, w, h, comp, data))
-            {
-                meta.generatedFiles.push_back(outTexFile);
-                saved = true;
-                LOG("[MetaManager] Imported texture '%s' to '%s'", assetPath.c_str(), outTexFile.c_str());
-            }
+            meta.generatedFiles.push_back(outTexFile);
         }
-        ilDeleteImages(1, &imgId);
-
-        if (!saved)
+        else
         {
             LOG("[MetaManager] Failed to import texture '%s'", assetPath.c_str());
             return false;
