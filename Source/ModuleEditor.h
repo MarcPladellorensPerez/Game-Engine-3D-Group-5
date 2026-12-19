@@ -4,6 +4,7 @@
 #include <string>
 #include <memory>
 #include <map>
+#include <glm/glm.hpp>
 #include <imgui.h>
 
 class EditorCommand;
@@ -163,6 +164,15 @@ private:
     GameObject* pendingReparentObject = nullptr;
     GameObject* pendingReparentParent = nullptr;
     GameObject* pendingRevealInHierarchy = nullptr;
+
+    // Scene transform gizmo state
+    int gizmoOperation = 7; // ImGuizmo::TRANSLATE
+    bool gizmoWorldMode = false;
+    bool wasUsingGizmo = false;
+    GameObject* gizmoTargetGO = nullptr;
+    glm::vec3 gizmoStartPos{0.0f};
+    glm::vec3 gizmoStartRot{0.0f};
+    glm::vec3 gizmoStartScale{1.0f};
 
     // Configuration / Performance stats
     std::vector<float> fpsLog;

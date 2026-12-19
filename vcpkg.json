@@ -12,6 +12,7 @@
     "assimp",
     "devil",
     "glm",
-    "rapidjson"
+    "rapidjson",
+    "imguizmo"
   ]
 }

@@ -23,6 +23,7 @@
 #include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_opengl3.h>
+#include <ImGuizmo.h>
 #include <cstdio>
 #include <cstdarg>
 #include <algorithm>
@@ -78,6 +79,7 @@ UpdateStatus ModuleEditor::PreUpdate()
     }
 
     ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
     return UPDATE_CONTINUE;
 }
 
@@ -331,6 +333,15 @@ void ModuleEditor::HandleShortcuts()
     else if (ctrl && shift && ImGui::IsKeyPressed(ImGuiKey_R, false))
     {
         ResetWindowLayout();
+    }
+
+    // Gizmo modes (W/E/R) when not navigating with camera
+    const bool navigating = (App && App->camera && App->camera->IsNavigating());
+    if (!ctrl && !shift && !io.MouseDown[1] && !navigating)
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) gizmoOperation = ImGuizmo::TRANSLATE;
+        else if (ImGui::IsKeyPressed(ImGuiKey_E, false)) gizmoOperation = ImGuizmo::ROTATE;
+        else if (ImGui::IsKeyPressed(ImGuiKey_R, false)) gizmoOperation = ImGuizmo::SCALE;
     }
 }
 
@@ -1170,8 +1181,10 @@ void ModuleEditor::DrawSceneWindow()
             ImVec2 imageMax = ImGui::GetItemRectMax();
             ImGuiIO& io = ImGui::GetIO();
             bool imageHovered = ImGui::IsItemHovered();
+            float imgW = imageMax.x - imageMin.x;
+            float imgH = imageMax.y - imageMin.y;
 
-            // Assets dragged from the Assets window
+            // Assets dragged from the Assets window (must immediately follow ImGui::Image)
             if (ImGui::BeginDragDropTarget())
             {
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH"))
@@ -1191,14 +1204,113 @@ void ModuleEditor::DrawSceneWindow()
                 ImGui::GetWindowDrawList()->AddRect(imageMin, imageMax, color, 0.0f, 0, 3.0f);
             }
 
+            // Gizmo manipulation on selected GameObject
+            GameObject* selected = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
+            ComponentTransform* selectedTrans = selected ? selected->GetComponent<ComponentTransform>() : nullptr;
+            if (selected && selectedTrans && App->camera && imgW > 1.0f && imgH > 1.0f)
+            {
+                ImGuizmo::SetOrthographic(false);
+                ImGuizmo::SetDrawlist();
+                ImGuizmo::SetRect(imageMin.x, imageMin.y, imgW, imgH);
+
+                glm::mat4 view = App->camera->GetViewMatrix();
+                glm::mat4 projection = App->camera->GetProjectionMatrix();
+                glm::mat4 worldMatrix = selectedTrans->GetGlobalMatrix();
+
+                ImGuizmo::OPERATION op = static_cast<ImGuizmo::OPERATION>(gizmoOperation);
+                ImGuizmo::MODE mode = (op == ImGuizmo::SCALE)
+                    ? ImGuizmo::LOCAL
+                    : (gizmoWorldMode ? ImGuizmo::WORLD : ImGuizmo::LOCAL);
+
+                ImGuizmo::Manipulate(&view[0][0], &projection[0][0], op, mode, &worldMatrix[0][0]);
+
+                bool usingNow = ImGuizmo::IsUsing();
+                if (!wasUsingGizmo && usingNow)
+                {
+                    gizmoTargetGO = selected;
+                    gizmoStartPos = selectedTrans->position;
+                    gizmoStartRot = selectedTrans->rotation;
+                    gizmoStartScale = selectedTrans->scale;
+                }
+
+                if (usingNow)
+                {
+                    glm::mat4 localMatrix = worldMatrix;
+                    if (selected->GetParent())
+                    {
+                        if (const ComponentTransform* parentTrans = selected->GetParent()->GetComponent<ComponentTransform>())
+                        {
+                            localMatrix = glm::inverse(parentTrans->GetGlobalMatrix()) * worldMatrix;
+                        }
+                    }
+                    selectedTrans->SetFromLocalMatrix(localMatrix);
+                }
+
+                if (wasUsingGizmo && !usingNow && gizmoTargetGO == selected)
+                {
+                    if (glm::length(gizmoStartPos - selectedTrans->position) > 0.0001f ||
+                        glm::length(gizmoStartRot - selectedTrans->rotation) > 0.0001f ||
+                        glm::length(gizmoStartScale - selectedTrans->scale) > 0.0001f)
+                    {
+                        ExecuteCommand(new TransformCommand(selected,
+                                                            gizmoStartPos, gizmoStartRot, gizmoStartScale,
+                                                            selectedTrans->position,
+                                                            selectedTrans->rotation,
+                                                            selectedTrans->scale), false);
+                    }
+                    gizmoTargetGO = nullptr;
+                }
+
+                wasUsingGizmo = usingNow;
+            }
+            else
+            {
+                wasUsingGizmo = false;
+                gizmoTargetGO = nullptr;
+            }
+
+            // Compact overlay toolbar for gizmo mode
+            bool toolbarHovered = false;
+            ImGui::SetCursorScreenPos(ImVec2(imageMin.x + 8.0f, imageMin.y + 8.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 3.0f));
+            auto drawGizmoBtn = [&](const char* label, int opVal) {
+                bool activeOp = (gizmoOperation == opVal);
+                if (activeOp)
+                {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.55f, 0.85f, 0.9f));
+                }
+                if (ImGui::Button(label))
+                {
+                    gizmoOperation = opVal;
+                }
+                if (ImGui::IsItemHovered()) toolbarHovered = true;
+                if (activeOp)
+                {
+                    ImGui::PopStyleColor();
+                }
+            };
+            drawGizmoBtn("W", ImGuizmo::TRANSLATE);
+            ImGui::SameLine();
+            drawGizmoBtn("E", ImGuizmo::ROTATE);
+            ImGui::SameLine();
+            drawGizmoBtn("R", ImGuizmo::SCALE);
+            ImGui::SameLine();
+            if (ImGui::Button(gizmoWorldMode ? "World" : "Local"))
+            {
+                gizmoWorldMode = !gizmoWorldMode;
+            }
+            if (ImGui::IsItemHovered()) toolbarHovered = true;
+            ImGui::PopStyleVar();
+
             if (imageHovered &&
+                !toolbarHovered &&
+                !ImGuizmo::IsOver() &&
+                !ImGuizmo::IsUsing() &&
                 ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                 !io.KeyAlt &&
                 App->camera &&
                 !App->camera->IsNavigating())
             {
-                float imgW = imageMax.x - imageMin.x;
-                float imgH = imageMax.y - imageMin.y;
                 if (imgW > 1.0f && imgH > 1.0f)
                 {
                     float u = (io.MousePos.x - imageMin.x) / imgW;
@@ -2365,6 +2477,7 @@ void ModuleEditor::DrawAboutWindow()
     ImGui::BulletText("SDL3 v%d.%d.%d", SDL_VERSIONNUM_MAJOR(sdlVer), SDL_VERSIONNUM_MINOR(sdlVer), SDL_VERSIONNUM_MICRO(sdlVer));
     ImGui::BulletText("OpenGL 4.6 (glad)");
     ImGui::BulletText("Dear ImGui %s", IMGUI_VERSION);
+    ImGui::BulletText("ImGuizmo");
     ImGui::BulletText("%s (Developer's Image Library)", TextureImporter::GetVersionString().c_str());
     ImGui::BulletText("Assimp (Open Asset Import Library)");
     ImGui::BulletText("GLM (OpenGL Mathematics)");
