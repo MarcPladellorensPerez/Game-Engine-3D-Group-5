@@ -1,9 +1,11 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <array>
 #include <glm/glm.hpp>
 #include <cstdint>
 #include "Component.h"
+#include "AABB.h"
 
 // Forward declarations
 class ComponentTransform;
@@ -54,13 +56,25 @@ public:
     const std::vector<GameObject*>& GetChildren() const { return children; }
     const std::vector<Component*>& GetComponents() const { return components; }
 
+    const AABB& GetGlobalAABB() const;
+    const glm::vec3* GetOBBCorners() const;
+    bool HasValidOBB() const;
+    void MarkBoundsDirty();
+
 private:
+    void UpdateBoundingBoxes() const;
+
     uint64_t uid = 0;
     std::string name;
     bool active = true;
     GameObject* parent = nullptr;
     std::vector<GameObject*> children;
     std::vector<Component*> components;
+
+    mutable AABB globalAABB;
+    mutable std::array<glm::vec3, 8> obbCorners{};
+    mutable bool hasValidOBB = false;
+    mutable bool boundsDirty = true;
 };
 
 template<typename T>

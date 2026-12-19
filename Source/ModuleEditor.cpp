@@ -1448,17 +1448,22 @@ void ModuleEditor::DrawInspectorWindow()
                 dragGO = selected;
             }
 
-            ImGui::DragFloat3("Position", &trans->position.x, 0.1f);
+            bool changedPos = ImGui::DragFloat3("Position", &trans->position.x, 0.1f);
             bool actPos = ImGui::IsItemActivated();
             bool deactPos = ImGui::IsItemDeactivatedAfterEdit();
 
-            ImGui::DragFloat3("Rotation", &trans->rotation.x, 1.0f);
+            bool changedRot = ImGui::DragFloat3("Rotation", &trans->rotation.x, 1.0f);
             bool actRot = ImGui::IsItemActivated();
             bool deactRot = ImGui::IsItemDeactivatedAfterEdit();
 
-            ImGui::DragFloat3("Scale", &trans->scale.x, 0.1f);
+            bool changedScale = ImGui::DragFloat3("Scale", &trans->scale.x, 0.1f);
             bool actScale = ImGui::IsItemActivated();
             bool deactScale = ImGui::IsItemDeactivatedAfterEdit();
+
+            if (changedPos || changedRot || changedScale)
+            {
+                trans->MarkDirty();
+            }
 
             if (actPos || actRot || actScale)
             {
@@ -1496,6 +1501,12 @@ void ModuleEditor::DrawInspectorWindow()
             ImGui::Text("Vertices: %zu", compMesh->GetVertexCount());
             ImGui::Text("Triangles: %zu", compMesh->GetTriangleCount());
             ImGui::Text("Indices: %zu", compMesh->GetIndexCount());
+            const AABB& globalAABB = selected->GetGlobalAABB();
+            if (globalAABB.IsValid())
+            {
+                const glm::vec3 aabbSize = globalAABB.Size();
+                ImGui::Text("AABB Size: (%.2f, %.2f, %.2f)", aabbSize.x, aabbSize.y, aabbSize.z);
+            }
 
             ImGui::Checkbox("Show Normals (Per Face)", &compMesh->showNormalsPerFace);
             ImGui::Checkbox("Show Normals (Per Vertex / Triangle)", &compMesh->showNormalsPerVertex);
@@ -1878,6 +1889,8 @@ void ModuleEditor::DrawConfigurationWindow()
             ImGui::Checkbox("Wireframe Mode", &App->renderer->wireframe);
             ImGui::Checkbox("Depth Test", &App->renderer->depthTest);
             ImGui::Checkbox("Cull Face", &App->renderer->cullFace);
+            ImGui::Checkbox("Draw AABB", &App->renderer->drawAABB);
+            ImGui::Checkbox("Draw OBB", &App->renderer->drawOBB);
 
             ImGui::Separator();
             ImGui::Checkbox("Show 3D Grid", &App->renderer->showGrid);

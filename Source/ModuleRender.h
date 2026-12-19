@@ -46,6 +46,8 @@ public:
     bool vsync = true;
     bool showCheckerTexture = false;
     bool useLighting = true;
+    bool drawAABB = false;
+    bool drawOBB = false;
 
     // 3D Grid
     bool showGrid = true;
@@ -56,6 +58,12 @@ public:
     void CreateGridBuffers();
     void DrawGrid();
     void DestroyGridBuffers();
+
+    // Debug lines (single draw call at end of frame)
+    void AddDebugLine(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color);
+    void AddDebugBox(const glm::vec3 corners[8], const glm::vec3& color);
+    void RenderDebugLines();
+    void DestroyDebugLineBuffers();
 
 private:
     void CreateCheckerTexture();
@@ -82,4 +90,13 @@ private:
     unsigned int gridAxisVAO = 0;
     unsigned int gridAxisVBO = 0;
     size_t gridAxisVertexCount = 0;
+
+    struct DebugVertex {
+        glm::vec3 pos;
+        glm::vec3 color;
+    };
+    unsigned int debugLineVAO = 0;
+    unsigned int debugLineVBO = 0;
+    size_t debugLineCapacity = 0;
+    std::vector<DebugVertex> debugLineVertices;
 };

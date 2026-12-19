@@ -169,6 +169,7 @@ public:
                 transform->position = newPosition;
                 transform->rotation = newRotation;
                 transform->scale = newScale;
+                transform->MarkDirty();
             }
         }
     }
@@ -183,6 +184,7 @@ public:
                 transform->position = oldPosition;
                 transform->rotation = oldRotation;
                 transform->scale = oldScale;
+                transform->MarkDirty();
             }
         }
     }

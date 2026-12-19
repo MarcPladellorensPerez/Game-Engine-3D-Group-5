@@ -14,10 +14,12 @@ static const char* fallbackVertexShader = R"(#version 460 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal;
 layout (location = 2) in vec2 aTexCoords;
+layout (location = 3) in vec3 aColor;
 
 out vec3 FragPos;
 out vec3 Normal;
 out vec2 TexCoords;
+out vec3 VertexColor;
 
 uniform mat4 model = mat4(1.0);
 uniform mat4 view = mat4(1.0);
@@ -28,6 +30,7 @@ void main()
     FragPos = vec3(model * vec4(aPos, 1.0));
     Normal = mat3(transpose(inverse(model))) * aNormal;
     TexCoords = aTexCoords;
+    VertexColor = aColor;
 
     gl_Position = projection * view * vec4(FragPos, 1.0);
 }
@@ -39,16 +42,20 @@ out vec4 FragColor;
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
+in vec3 VertexColor;
 
 uniform sampler2D texture_diffuse1;
 uniform bool useTexture = false;
 uniform bool useLighting = true;
+uniform bool useVertexColor = false;
 uniform vec3 objectColor = vec3(0.8, 0.8, 0.8);
 uniform vec3 lightDir = normalize(vec3(0.5, 1.0, 0.3));
 
 void main()
 {
-    vec4 baseColor = useTexture ? texture(texture_diffuse1, TexCoords) : vec4(objectColor, 1.0);
+    vec4 baseColor = useTexture
+        ? texture(texture_diffuse1, TexCoords)
+        : (useVertexColor ? vec4(VertexColor, 1.0) : vec4(objectColor, 1.0));
 
     if (useLighting)
     {
@@ -101,10 +108,26 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
 
         glUniform1i(glGetUniformLocation(shaderProgram, "useLighting"), useLighting ? 1 : 0);
         glUniform1i(glGetUniformLocation(shaderProgram, "useTexture"), useTexture ? 1 : 0);
+        glUniform1i(glGetUniformLocation(shaderProgram, "useVertexColor"), 0);
         glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.75f, 0.75f, 0.75f);
 
         DrawMesh(mesh);
         DrawMeshNormals(mesh, shaderProgram);
+
+        if (drawAABB)
+        {
+            const AABB& aabb = go->GetGlobalAABB();
+            if (aabb.IsValid())
+            {
+                glm::vec3 corners[8];
+                aabb.GetCorners(corners);
+                AddDebugBox(corners, glm::vec3(0.0f, 1.0f, 0.0f));
+            }
+        }
+        if (drawOBB && go->HasValidOBB())
+        {
+            AddDebugBox(go->GetOBBCorners(), glm::vec3(0.2f, 0.5f, 1.0f));
+        }
     }
 
     for (const GameObject* child : go->GetChildren())
@@ -292,6 +315,78 @@ void ModuleRender::DrawGrid()
     glBindVertexArray(0);
 }
 
+void ModuleRender::AddDebugLine(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color)
+{
+    debugLineVertices.push_back({ a, color });
+    debugLineVertices.push_back({ b, color });
+}
+
+void ModuleRender::AddDebugBox(const glm::vec3 corners[8], const glm::vec3& color)
+{
+    const int edges[12][2] = {
+        {0, 1}, {1, 2}, {2, 3}, {3, 0},
+        {4, 5}, {5, 6}, {6, 7}, {7, 4},
+        {0, 4}, {1, 5}, {2, 6}, {3, 7}
+    };
+    for (int i = 0; i < 12; ++i)
+    {
+        AddDebugLine(corners[edges[i][0]], corners[edges[i][1]], color);
+    }
+}
+
+void ModuleRender::RenderDebugLines()
+{
+    if (debugLineVertices.empty() || !defaultShader) return;
+
+    if (debugLineVAO == 0)
+    {
+        glGenVertexArrays(1, &debugLineVAO);
+        glGenBuffers(1, &debugLineVBO);
+
+        glBindVertexArray(debugLineVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, debugLineVBO);
+
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(DebugVertex), (void*)offsetof(DebugVertex, pos));
+
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(DebugVertex), (void*)offsetof(DebugVertex, color));
+
+        glBindVertexArray(0);
+    }
+
+    glBindBuffer(GL_ARRAY_BUFFER, debugLineVBO);
+    if (debugLineVertices.size() > debugLineCapacity)
+    {
+        debugLineCapacity = debugLineVertices.size() * 2;
+        glBufferData(GL_ARRAY_BUFFER, debugLineCapacity * sizeof(DebugVertex), nullptr, GL_DYNAMIC_DRAW);
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, debugLineVertices.size() * sizeof(DebugVertex), debugLineVertices.data());
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    const GLuint prog = defaultShader->GetProgramID();
+    const glm::mat4 identity(1.0f);
+    glUniformMatrix4fv(glGetUniformLocation(prog, "model"), 1, GL_FALSE, &identity[0][0]);
+    glUniform1i(glGetUniformLocation(prog, "useTexture"), 0);
+    glUniform1i(glGetUniformLocation(prog, "useLighting"), 0);
+    glUniform1i(glGetUniformLocation(prog, "useVertexColor"), 1);
+
+    glBindVertexArray(debugLineVAO);
+    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(debugLineVertices.size()));
+    glBindVertexArray(0);
+
+    glUniform1i(glGetUniformLocation(prog, "useVertexColor"), 0);
+    debugLineVertices.clear();
+}
+
+void ModuleRender::DestroyDebugLineBuffers()
+{
+    if (debugLineVAO != 0) { glDeleteVertexArrays(1, &debugLineVAO); debugLineVAO = 0; }
+    if (debugLineVBO != 0) { glDeleteBuffers(1, &debugLineVBO); debugLineVBO = 0; }
+    debugLineCapacity = 0;
+    debugLineVertices.clear();
+}
+
 void ModuleRender::CreateCheckerTexture()
 {
     const int checkSize = 64;
@@ -448,6 +543,8 @@ UpdateStatus ModuleRender::Update()
             }
         }
 
+        RenderDebugLines();
+
         defaultShader->Unuse();
     }
 
@@ -466,6 +563,7 @@ bool ModuleRender::CleanUp()
     LOG("Destroying 3D Renderer");
 
     DestroyGridBuffers();
+    DestroyDebugLineBuffers();
     DestroySceneFBO();
 
     if (checkerTextureID != 0)

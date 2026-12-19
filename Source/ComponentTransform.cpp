@@ -72,6 +72,7 @@ void ComponentTransform::SetFromLocalMatrix(const glm::mat4& local)
     float x = 0.0f, y = 0.0f, z = 0.0f;
     glm::extractEulerAngleXYZ(glm::mat4_cast(orientation), x, y, z);
     rotation = glm::degrees(glm::vec3(x, y, z));
+    MarkDirty();
 }
 
 void ComponentTransform::Save(rapidjson::Value& obj, JsonAllocator& alloc) const
@@ -86,4 +87,24 @@ void ComponentTransform::Load(const rapidjson::Value& obj)
     ReadVec3(obj, "position", position);
     ReadVec3(obj, "rotation", rotation);
     ReadVec3(obj, "scale", scale);
+    MarkDirty();
+}
+
+void ComponentTransform::MarkDirty()
+{
+    dirty = true;
+    if (owner)
+    {
+        owner->MarkBoundsDirty();
+        for (GameObject* child : owner->GetChildren())
+        {
+            if (child)
+            {
+                if (ComponentTransform* childTrans = child->GetComponent<ComponentTransform>())
+                {
+                    childTrans->MarkDirty();
+                }
+            }
+        }
+    }
 }

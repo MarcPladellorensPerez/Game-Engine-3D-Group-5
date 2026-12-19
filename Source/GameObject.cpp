@@ -72,6 +72,10 @@ void GameObject::AddChild(GameObject* child)
     {
         children.push_back(child);
         child->SetParent(this);
+        if (ComponentTransform* tr = child->GetTransform())
+        {
+            tr->MarkDirty();
+        }
     }
 }
 
@@ -82,6 +86,10 @@ void GameObject::RemoveChild(GameObject* child)
     {
         children.erase(it);
         child->SetParent(nullptr);
+        if (ComponentTransform* tr = child->GetTransform())
+        {
+            tr->MarkDirty();
+        }
     }
 }
 
@@ -98,6 +106,10 @@ void GameObject::InsertChild(int index, GameObject* child)
             children.insert(children.begin() + index, child);
         }
         child->SetParent(this);
+        if (ComponentTransform* tr = child->GetTransform())
+        {
+            tr->MarkDirty();
+        }
     }
 }
 
@@ -302,6 +314,7 @@ void GameObject::RemoveComponent(Component* comp)
         comp->CleanUp();
         delete comp;
         components.erase(it);
+        if (comp->GetType() == ComponentType::MESH) MarkBoundsDirty();
     }
 }
 
@@ -316,9 +329,66 @@ void GameObject::RemoveComponent(ComponentType type)
             (*it)->CleanUp();
             delete *it;
             components.erase(it);
+            if (type == ComponentType::MESH) MarkBoundsDirty();
             return;
         }
     }
+}
+
+void GameObject::MarkBoundsDirty()
+{
+    boundsDirty = true;
+}
+
+void GameObject::UpdateBoundingBoxes() const
+{
+    const ComponentTransform* transform = GetTransform();
+    const bool transformDirty = transform ? transform->IsDirty() : false;
+    if (!boundsDirty && !transformDirty) return;
+
+    boundsDirty = false;
+    if (transform) transform->ClearDirty();
+
+    const ComponentMesh* mesh = GetComponent<ComponentMesh>();
+    if (transform && mesh && mesh->GetVertexCount() > 0)
+    {
+        const AABB localAABB(mesh->GetAABBMin(), mesh->GetAABBMax());
+        const glm::mat4 global = transform->GetGlobalMatrix();
+
+        glm::vec3 localCorners[8];
+        localAABB.GetCorners(localCorners);
+
+        globalAABB.SetNegativeInfinity();
+        for (int i = 0; i < 8; ++i)
+        {
+            obbCorners[i] = glm::vec3(global * glm::vec4(localCorners[i], 1.0f));
+            globalAABB.Enclose(obbCorners[i]);
+        }
+        hasValidOBB = true;
+    }
+    else
+    {
+        globalAABB.SetNegativeInfinity();
+        hasValidOBB = false;
+    }
+}
+
+const AABB& GameObject::GetGlobalAABB() const
+{
+    UpdateBoundingBoxes();
+    return globalAABB;
+}
+
+const glm::vec3* GameObject::GetOBBCorners() const
+{
+    UpdateBoundingBoxes();
+    return obbCorners.data();
+}
+
+bool GameObject::HasValidOBB() const
+{
+    UpdateBoundingBoxes();
+    return hasValidOBB;
 }
 
 void GameObject::Update()

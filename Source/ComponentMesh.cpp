@@ -5,6 +5,7 @@
 #include "CustomFormat.h"
 #include "Application.h"
 #include "ModuleResources.h"
+#include "GameObject.h"
 #include <glad/glad.h>
 #include <cmath>
 #include "Globals.h"
@@ -58,6 +59,7 @@ void ComponentMesh::CleanUp()
     indices.clear();
     vertexNormalsCount = 0;
     faceNormalsCount = 0;
+    if (owner) owner->MarkBoundsDirty();
 }
 
 void ComponentMesh::SetResourceMesh(uint64_t uid)
@@ -79,6 +81,7 @@ void ComponentMesh::SetResourceMesh(uint64_t uid)
         vertices = res->vertices;
         indices = res->indices;
         GenerateNormalsBuffers();
+        if (owner) owner->MarkBoundsDirty();
     }
 }
 
@@ -136,6 +139,7 @@ void ComponentMesh::AcquireResourceReference()
             vertexNormalsCount = 0;
             faceNormalsCount = 0;
             GenerateNormalsBuffers();
+            if (owner) owner->MarkBoundsDirty();
         }
     }
 }
@@ -163,6 +167,7 @@ void ComponentMesh::SyncWithResource()
             vertexNormalsCount = 0;
             faceNormalsCount = 0;
             GenerateNormalsBuffers();
+            if (owner) owner->MarkBoundsDirty();
         }
     }
 }
@@ -217,6 +222,7 @@ void ComponentMesh::InitBuffers(const std::vector<Vertex>& verts, const std::vec
     glBindVertexArray(0);
 
     GenerateNormalsBuffers();
+    if (owner) owner->MarkBoundsDirty();
 }
 
 void ComponentMesh::GenerateNormalsBuffers()

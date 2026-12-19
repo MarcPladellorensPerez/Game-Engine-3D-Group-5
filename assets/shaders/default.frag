@@ -4,16 +4,20 @@ out vec4 FragColor;
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
+in vec3 VertexColor;
 
 uniform sampler2D texture_diffuse1;
 uniform bool useTexture = false;
 uniform bool useLighting = true;
+uniform bool useVertexColor = false;
 uniform vec3 objectColor = vec3(0.8, 0.8, 0.8);
 uniform vec3 lightDir = normalize(vec3(0.5, 1.0, 0.3));
 
 void main()
 {
-    vec4 baseColor = useTexture ? texture(texture_diffuse1, TexCoords) : vec4(objectColor, 1.0);
+    vec4 baseColor = useTexture
+        ? texture(texture_diffuse1, TexCoords)
+        : (useVertexColor ? vec4(VertexColor, 1.0) : vec4(objectColor, 1.0));
 
     if (useLighting)
     {
