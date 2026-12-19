@@ -26,7 +26,8 @@ public:
     UpdateStatus PostUpdate() override;
     bool CleanUp() override;
 
-    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum = nullptr, const std::unordered_set<const GameObject*>* octreeVisibleSet = nullptr);
+    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum = nullptr, const std::unordered_set<const GameObject*>* octreeVisibleSet = nullptr, bool isSelectedSubtree = false);
+    void DrawSelectionOutline(const GameObject* go, unsigned int shaderProgram);
     ComponentCamera* FindMainGameCamera() const;
 
     void InvalidateOctree() { octreeDirty = true; }
@@ -64,6 +65,9 @@ public:
     bool useOctree = true;
     bool drawOctree = false;
     bool drawPickingRay = false;
+    bool enableSelectionHighlight = true;
+    glm::vec3 outlineColor{1.0f, 0.5f, 0.0f};
+    float outlineWidth = 0.03f;
     int renderedObjectsCount = 0;
     int culledObjectsCount = 0;
     int frustumTestsCount = 0;

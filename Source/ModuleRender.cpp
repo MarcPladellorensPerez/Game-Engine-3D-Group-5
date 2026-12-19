@@ -29,11 +29,17 @@ out vec3 VertexColor;
 uniform mat4 model = mat4(1.0);
 uniform mat4 view = mat4(1.0);
 uniform mat4 projection = mat4(1.0);
+uniform float outlineWidth = 0.0;
 
 void main()
 {
     FragPos = vec3(model * vec4(aPos, 1.0));
     Normal = mat3(transpose(inverse(model))) * aNormal;
+    if (outlineWidth > 0.0)
+    {
+        vec3 n = (length(Normal) > 0.0001) ? normalize(Normal) : vec3(0.0);
+        FragPos += n * outlineWidth;
+    }
     TexCoords = aTexCoords;
     VertexColor = aColor;
 
@@ -80,10 +86,12 @@ void main()
 
 #include "GameObject.h"
 
-void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum, const std::unordered_set<const GameObject*>* octreeVisibleSet)
+void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum, const std::unordered_set<const GameObject*>* octreeVisibleSet, bool isSelectedSubtree)
 {
     if (!go || !go->IsActive()) return;
 
+    const GameObject* selectedGO = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
+    const bool selectedHere = isSelectedSubtree || (go == selectedGO);
     const ComponentTransform* transform = go->GetComponent<ComponentTransform>();
     const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
     const ComponentTexture* texture = go->GetComponent<ComponentTexture>();
@@ -127,6 +135,7 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
 
             glm::mat4 modelMatrix = transform->GetGlobalMatrix();
             glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "model"), 1, GL_FALSE, &modelMatrix[0][0]);
+            glUniform1f(glGetUniformLocation(shaderProgram, "outlineWidth"), 0.0f);
 
             bool useTexture = false;
             bool useChecker = globalShowChecker || (texture && texture->showChecker);
@@ -151,10 +160,25 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
             glUniform1i(glGetUniformLocation(shaderProgram, "useVertexColor"), 0);
             glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.75f, 0.75f, 0.75f);
 
+            if (enableSelectionHighlight && selectedHere)
+            {
+                glEnable(GL_STENCIL_TEST);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+                glStencilFunc(GL_ALWAYS, 1, 0xFF);
+                glStencilMask(0xFF);
+            }
+
             DrawMesh(mesh);
+
+            if (enableSelectionHighlight && selectedHere)
+            {
+                glStencilMask(0x00);
+                glDisable(GL_STENCIL_TEST);
+            }
+
             DrawMeshNormals(mesh, shaderProgram);
 
-            if (drawAABB)
+            if (drawAABB || selectedHere)
             {
                 const AABB& aabb = go->GetGlobalAABB();
                 if (aabb.IsValid())
@@ -186,7 +210,27 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
 
     for (const GameObject* child : go->GetChildren())
     {
-        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker, cullingFrustum, octreeVisibleSet);
+        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker, cullingFrustum, octreeVisibleSet, selectedHere);
+    }
+}
+
+void ModuleRender::DrawSelectionOutline(const GameObject* go, unsigned int shaderProgram)
+{
+    if (!go || !go->IsActive()) return;
+
+    const ComponentTransform* transform = go->GetComponent<ComponentTransform>();
+    const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+
+    if (transform && mesh && mesh->GetVertexCount() > 0)
+    {
+        const glm::mat4 modelMatrix = transform->GetGlobalMatrix();
+        glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "model"), 1, GL_FALSE, &modelMatrix[0][0]);
+        DrawMesh(mesh);
+    }
+
+    for (const GameObject* child : go->GetChildren())
+    {
+        DrawSelectionOutline(child, shaderProgram);
     }
 }
 
@@ -784,7 +828,10 @@ UpdateStatus ModuleRender::PreUpdate()
         clearColor[3] = bg.a;
     }
     glClearColor(bg.r, bg.g, bg.b, bg.a);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glStencilMask(0xFF);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    glStencilMask(0x00);
+    glDisable(GL_STENCIL_TEST);
 
     if (depthTest)
         glEnable(GL_DEPTH_TEST);
@@ -863,6 +910,37 @@ UpdateStatus ModuleRender::Update()
             {
                 DrawGameObject(go, defaultShader->GetProgramID(), checkerTextureID, showCheckerTexture, cullingFrustum, octreeSetPtr);
             }
+        }
+
+        const GameObject* selectedGO = (App && App->scene) ? App->scene->GetSelectedGameObject() : nullptr;
+        if (enableSelectionHighlight && selectedGO != nullptr)
+        {
+            const GLuint prog = defaultShader->GetProgramID();
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
+            glStencilMask(0x00);
+            glDepthMask(GL_FALSE);
+            glDisable(GL_DEPTH_TEST);
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+            glUniform1i(glGetUniformLocation(prog, "useTexture"), 0);
+            glUniform1i(glGetUniformLocation(prog, "useLighting"), 0);
+            glUniform1i(glGetUniformLocation(prog, "useVertexColor"), 0);
+            glUniform3f(glGetUniformLocation(prog, "objectColor"), outlineColor.r, outlineColor.g, outlineColor.b);
+            glUniform1f(glGetUniformLocation(prog, "outlineWidth"), outlineWidth);
+
+            DrawSelectionOutline(selectedGO, prog);
+
+            glUniform1f(glGetUniformLocation(prog, "outlineWidth"), 0.0f);
+            glStencilMask(0xFF);
+            glStencilFunc(GL_ALWAYS, 0, 0xFF);
+            glDisable(GL_STENCIL_TEST);
+            glDepthMask(GL_TRUE);
+            if (depthTest)
+                glEnable(GL_DEPTH_TEST);
+            else
+                glDisable(GL_DEPTH_TEST);
+            glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
         }
 
         if (drawOctree)

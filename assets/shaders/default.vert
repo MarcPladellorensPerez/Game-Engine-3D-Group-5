@@ -12,11 +12,17 @@ out vec3 VertexColor;
 uniform mat4 model = mat4(1.0);
 uniform mat4 view = mat4(1.0);
 uniform mat4 projection = mat4(1.0);
+uniform float outlineWidth = 0.0;
 
 void main()
 {
     FragPos = vec3(model * vec4(aPos, 1.0));
     Normal = mat3(transpose(inverse(model))) * aNormal;
+    if (outlineWidth > 0.0)
+    {
+        vec3 n = (length(Normal) > 0.0001) ? normalize(Normal) : vec3(0.0);
+        FragPos += n * outlineWidth;
+    }
     TexCoords = aTexCoords;
     VertexColor = aColor;
 

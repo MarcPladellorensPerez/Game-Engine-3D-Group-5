@@ -2132,6 +2132,12 @@ void ModuleEditor::DrawConfigurationWindow()
             ImGui::Checkbox("Use Octree", &App->renderer->useOctree);
             ImGui::Checkbox("Draw Octree", &App->renderer->drawOctree);
             ImGui::Checkbox("Draw Picking Ray", &App->renderer->drawPickingRay);
+            ImGui::Checkbox("Selection Highlight", &App->renderer->enableSelectionHighlight);
+            if (App->renderer->enableSelectionHighlight)
+            {
+                ImGui::ColorEdit3("Outline Color", &App->renderer->outlineColor.x);
+                ImGui::SliderFloat("Outline Width", &App->renderer->outlineWidth, 0.005f, 0.25f, "%.3f");
+            }
             ImGui::Text("Rendered: %d | Culled: %d",
                         App->renderer->renderedObjectsCount,
                         App->renderer->culledObjectsCount);
