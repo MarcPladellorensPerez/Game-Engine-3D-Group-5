@@ -64,7 +64,13 @@ void ComponentMesh::CleanUp()
 
 void ComponentMesh::SetResourceMesh(uint64_t uid)
 {
-    if (meshUID == uid && uid != 0 && hasResourceRef) return;
+    if (uid == 0)
+    {
+        CleanUp();
+        meshName = "None";
+        return;
+    }
+    if (meshUID == uid && hasResourceRef) return;
     CleanUp();
     if (!App || !App->resources) return;
     ResourceMesh* res = App->resources->RequestMesh(uid);

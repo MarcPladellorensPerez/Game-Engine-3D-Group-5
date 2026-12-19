@@ -1492,10 +1492,120 @@ void ModuleEditor::DrawInspectorWindow()
             }
         }
 
+        auto extractAssetPathPayload = [](const ImGuiPayload* payload) -> std::string {
+            if (!payload || !payload->Data) return "";
+            return std::string(static_cast<const char*>(payload->Data));
+        };
+
+        auto assignTextureAssetToGO = [&](GameObject* targetGO, const std::string& assetPath) {
+            if (!targetGO || !App || !App->resources) return;
+            if (MetaManager::DetectAssetType(assetPath) != AssetType::TEXTURE) return;
+            uint64_t texUid = App->resources->Find(assetPath);
+            if (texUid == 0)
+            {
+                texUid = App->resources->ImportFile(assetPath);
+            }
+            if (texUid == 0) return;
+
+            ComponentTexture* t = targetGO->GetComponent<ComponentTexture>();
+            if (!t)
+            {
+                t = static_cast<ComponentTexture*>(targetGO->CreateComponent(ComponentType::TEXTURE));
+            }
+            if (t)
+            {
+                t->SetResourceTexture(texUid);
+            }
+        };
+
+        static GameObject* pendingSubMeshTarget = nullptr;
+        static std::vector<SubResourceMeta> pendingSubMeshes;
+
         ComponentMesh* compMesh = selected->GetComponent<ComponentMesh>();
         if (compMesh && ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            ImGui::Text("Mesh: %s", compMesh->meshName.c_str());
+            std::string currentMeshLabel = "None";
+            if (compMesh->GetMeshUID() != 0 && App && App->resources)
+            {
+                Resource* res = App->resources->GetResource(compMesh->GetMeshUID());
+                currentMeshLabel = res ? res->name : compMesh->meshName;
+            }
+            else if (compMesh->GetVertexCount() > 0 && !compMesh->meshName.empty() && compMesh->meshName != "None")
+            {
+                currentMeshLabel = compMesh->meshName;
+            }
+
+            if (ImGui::BeginCombo("Mesh##MeshResourceCombo", currentMeshLabel.c_str()))
+            {
+                bool noneSelected = (compMesh->GetMeshUID() == 0 && compMesh->GetVertexCount() == 0);
+                if (ImGui::Selectable("None", noneSelected))
+                {
+                    compMesh->SetResourceMesh(static_cast<uint64_t>(0));
+                }
+                if (noneSelected) ImGui::SetItemDefaultFocus();
+
+                if (App && App->resources)
+                {
+                    for (const auto& [uid, res] : App->resources->GetAllResources())
+                    {
+                        if (!res || res->type != ResourceType::MESH) continue;
+                        bool isSel = (compMesh->GetMeshUID() == uid);
+                        std::string itemLabel = res->name + "##" + std::to_string(uid);
+                        if (ImGui::Selectable(itemLabel.c_str(), isSel))
+                        {
+                            compMesh->SetResourceMesh(uid);
+                        }
+                        if (isSel) ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
+            if (ImGui::BeginDragDropTarget())
+            {
+                const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH");
+                if (!payload) payload = ImGui::AcceptDragDropPayload("ASSET_MODEL");
+                if (payload)
+                {
+                    std::string droppedAsset = extractAssetPathPayload(payload);
+                    if (MetaManager::DetectAssetType(droppedAsset) == AssetType::MODEL)
+                    {
+                        AssetMetadata modelMeta;
+                        MetaManager::CreateOrLoadMeta(droppedAsset, modelMeta);
+                        if (modelMeta.meshes.size() == 1)
+                        {
+                            compMesh->SetResourceMesh(modelMeta.meshes[0].uid);
+                        }
+                        else if (modelMeta.meshes.size() > 1)
+                        {
+                            pendingSubMeshTarget = selected;
+                            pendingSubMeshes = modelMeta.meshes;
+                            ImGui::OpenPopup("SelectSubMeshPopup");
+                        }
+                    }
+                }
+                ImGui::EndDragDropTarget();
+            }
+
+            if (ImGui::BeginPopup("SelectSubMeshPopup"))
+            {
+                ImGui::TextUnformatted("Select Mesh");
+                ImGui::Separator();
+                if (pendingSubMeshTarget == selected)
+                {
+                    for (const auto& sub : pendingSubMeshes)
+                    {
+                        std::string subLabel = sub.name + "##" + std::to_string(sub.uid);
+                        if (ImGui::Selectable(subLabel.c_str()))
+                        {
+                            compMesh->SetResourceMesh(sub.uid);
+                            ImGui::CloseCurrentPopup();
+                        }
+                    }
+                }
+                ImGui::EndPopup();
+            }
+
             if (compMesh->GetMeshUID() != 0 && App && App->resources)
             {
                 Resource* res = App->resources->GetResource(compMesh->GetMeshUID());
@@ -1504,6 +1614,10 @@ void ModuleEditor::DrawInspectorWindow()
                 {
                     ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "References: %u", res->referenceCount);
                 }
+            }
+            else
+            {
+                ImGui::TextDisabled("Resource UID: 0 (None / Primitive)");
             }
             ImGui::Text("Vertices: %zu", compMesh->GetVertexCount());
             ImGui::Text("Triangles: %zu", compMesh->GetTriangleCount());
@@ -1531,7 +1645,54 @@ void ModuleEditor::DrawInspectorWindow()
         ComponentTexture* compTex = selected->GetComponent<ComponentTexture>();
         if (compTex && ImGui::CollapsingHeader("Texture", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            ImGui::Text("Texture Path: %s", compTex->GetPath().empty() ? "(None)" : compTex->GetPath().c_str());
+            std::string currentTexLabel = "None";
+            if (compTex->GetTextureUID() != 0 && App && App->resources)
+            {
+                Resource* res = App->resources->GetResource(compTex->GetTextureUID());
+                currentTexLabel = res ? res->name : compTex->GetPath();
+            }
+            else if (!compTex->GetPath().empty() && compTex->GetPath() != "None")
+            {
+                currentTexLabel = std::filesystem::path(compTex->GetPath()).filename().string();
+            }
+
+            if (ImGui::BeginCombo("Texture##TexResourceCombo", currentTexLabel.c_str()))
+            {
+                bool noneSelected = (compTex->GetTextureUID() == 0);
+                if (ImGui::Selectable("None", noneSelected))
+                {
+                    compTex->SetResourceTexture(static_cast<uint64_t>(0));
+                }
+                if (noneSelected) ImGui::SetItemDefaultFocus();
+
+                if (App && App->resources)
+                {
+                    for (const auto& [uid, res] : App->resources->GetAllResources())
+                    {
+                        if (!res || res->type != ResourceType::TEXTURE) continue;
+                        bool isSel = (compTex->GetTextureUID() == uid);
+                        std::string itemLabel = res->name + "##" + std::to_string(uid);
+                        if (ImGui::Selectable(itemLabel.c_str(), isSel))
+                        {
+                            compTex->SetResourceTexture(uid);
+                        }
+                        if (isSel) ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
+            if (ImGui::BeginDragDropTarget())
+            {
+                const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH");
+                if (!payload) payload = ImGui::AcceptDragDropPayload("ASSET_TEXTURE");
+                if (payload)
+                {
+                    assignTextureAssetToGO(selected, extractAssetPathPayload(payload));
+                }
+                ImGui::EndDragDropTarget();
+            }
+
             if (compTex->GetTextureUID() != 0 && App && App->resources)
             {
                 Resource* res = App->resources->GetResource(compTex->GetTextureUID());
@@ -1541,26 +1702,28 @@ void ModuleEditor::DrawInspectorWindow()
                     ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "References: %u", res->referenceCount);
                 }
             }
+            else
+            {
+                ImGui::TextDisabled("Resource UID: 0 (None)");
+            }
             ImGui::Text("Size: %d x %d (%d channels)",
                         compTex->GetWidth(),
                         compTex->GetHeight(),
                         compTex->GetChannels());
             ImGui::Text("Texture ID: %u", compTex->GetTextureID());
 
-            static char texPathBuf[256] = "assets/Baker_house.png";
-            ImGui::InputText("##LoadTexPath", texPathBuf, sizeof(texPathBuf));
-            ImGui::SameLine();
-            if (ImGui::Button("Load Texture") && App && App->resources)
+            if (compTex->GetTextureID() != 0)
             {
-                uint64_t uid = App->resources->FindUIDByLibraryPath(texPathBuf);
-                if (uid == 0) uid = App->resources->Find(texPathBuf);
-                if (uid == 0 && std::filesystem::exists(texPathBuf))
+                ImGui::Image((ImTextureID)(intptr_t)compTex->GetTextureID(), ImVec2(96.0f, 96.0f));
+                if (ImGui::BeginDragDropTarget())
                 {
-                    uid = App->resources->ImportFile(texPathBuf);
-                }
-                if (uid != 0)
-                {
-                    compTex->SetResourceTexture(uid);
+                    const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH");
+                    if (!payload) payload = ImGui::AcceptDragDropPayload("ASSET_TEXTURE");
+                    if (payload)
+                    {
+                        assignTextureAssetToGO(selected, extractAssetPathPayload(payload));
+                    }
+                    ImGui::EndDragDropTarget();
                 }
             }
 
@@ -1574,6 +1737,22 @@ void ModuleEditor::DrawInspectorWindow()
                 compTex = nullptr;
             }
             ImGui::PopStyleColor();
+        }
+        else if (!compTex)
+        {
+            ImGui::Spacing();
+            ImGui::Button("Drop Texture Asset Here to Add Texture", ImVec2(-1, 0));
+            if (ImGui::BeginDragDropTarget())
+            {
+                const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH");
+                if (!payload) payload = ImGui::AcceptDragDropPayload("ASSET_TEXTURE");
+                if (payload)
+                {
+                    assignTextureAssetToGO(selected, extractAssetPathPayload(payload));
+                    compTex = selected->GetComponent<ComponentTexture>();
+                }
+                ImGui::EndDragDropTarget();
+            }
         }
 
         ComponentCamera* compCam = selected->GetComponent<ComponentCamera>();

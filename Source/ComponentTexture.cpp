@@ -35,12 +35,21 @@ void ComponentTexture::CleanUp()
         glDeleteTextures(1, &textureID);
         textureID = 0;
     }
+    width = 0;
+    height = 0;
+    channels = 0;
+    path = "None";
     ownsTexture = false;
 }
 
 void ComponentTexture::SetResourceTexture(uint64_t uid)
 {
-    if (textureUID == uid && uid != 0 && hasResourceRef) return;
+    if (uid == 0)
+    {
+        CleanUp();
+        return;
+    }
+    if (textureUID == uid && hasResourceRef) return;
     CleanUp();
     if (!App || !App->resources) return;
     ResourceTexture* res = App->resources->RequestTexture(uid);
