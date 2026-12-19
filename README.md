@@ -23,8 +23,8 @@
 ## Ejecutar la Release
 
 1. Descomprime el zip de la entrega.
-2. Abre la carpeta `MotorVJ` y ejecuta `MotorVJ.exe`. Las carpetas `assets` y `Library` deben estar junto al ejecutable.
-3. Al arrancar, el motor revisa `assets/`, crea o actualiza los ficheros `.meta` y genera la carpeta `Library/` con el formato propio. Después carga automáticamente la escena **Street environment**.
+2. Abre la carpeta `MotorVJ` y ejecuta `MotorVJ.exe`. La carpeta `assets` debe estar junto al ejecutable.
+3. Al arrancar, el motor revisa `assets/`, crea o actualiza los ficheros `.meta` y regenera automáticamente la carpeta `Library/` con el formato propio. Después carga automáticamente la escena **Street environment** (`assets/Street/Street environment_V01.FBX`).
 
 ## Compilar desde el código
 
@@ -57,6 +57,25 @@
 * **Supr:** borrar el GameObject seleccionado, o el asset seleccionado si la ventana de Assets tiene el foco.
 * **Ctrl + Shift + R:** restablecer la disposición de las ventanas.
 
+### Selección y gizmos en la escena
+* **Clic izquierdo en la escena:** selecciona el GameObject bajo el cursor mediante raycast (acelerado con Octree) y muestra un contorno de resaltado (*stencil outline*).
+* **W / E / R** (o botones de la barra superior de la vista Scene): alterna entre gizmo de **traslación**, **rotación** y **escala** (ImGuizmo), cuando no se está navegando con la cámara.
+* **Botón Local / World:** cambia el espacio de coordenadas del gizmo para traslación y rotación (la escala opera siempre en espacio local).
+
+### Importación y arrastrar y soltar
+* **Arrastrar desde el explorador del sistema operativo** a la ventana del motor:
+  * Modelos (`.fbx`, `.obj`, `.dae`, `.gltf`, `.glb`): se copian a la carpeta activa de `assets/`, se importan a `Library/` y se añaden o reemplazan en la escena según la configuración.
+  * Texturas (`.png`, `.jpg`, `.jpeg`, `.tga`, `.dds`, `.bmp`): se copian a `assets/`, se importan a `Library/` y se aplican al GameObject seleccionado.
+  * Ficheros propios (`.cmodel`, `.cmesh`, `.ctex`): se cargan o aplican directamente.
+* **Arrastrar desde la ventana Assets:** se puede arrastrar un asset directamente a la vista Scene, o sobre los componentes **Mesh** y **Texture** en el Inspector.
+
+### Visualización de debug (`Configuration > Renderer`)
+* **Draw AABB / Draw OBB:** dibuja las cajas envolventes de cada GameObject.
+* **Draw Camera Frustums:** dibuja el frustum de las cámaras de escena.
+* **Frustum Culling / Use Octree / Draw Octree:** activa o desactiva el descartado por frustum, el uso del Octree y la visualización de sus nodos, mostrando los contadores de objetos renderizados, descartados y tests de frustum.
+* **Draw Picking Ray:** visualiza el rayo de debug usado en la selección con el ratón.
+* **Selection Highlight:** activa el contorno de selección y permite editar su color y grosor.
+
 ---
 
 ## Funcionalidades de la Entrega 2
@@ -70,11 +89,22 @@
 ### Cámara
 * La cámara es un componente (`ComponentCamera`). En el Inspector se editan el FOV vertical, los planos near y far, el color de fondo y si es la cámara principal; el FOV horizontal y la relación de aspecto se muestran calculados.
 * La cámara del editor usa ese mismo componente.
+* Cada cámara dispone de opción de **Frustum Culling** configurable en el Inspector.
+
+### Picking, resaltado, frustum culling y Octree
+* **Mouse picking:** selección de GameObjects con el ratón mediante raycast en la vista de escena.
+* **Highlight de selección:** el GameObject seleccionado se resalta mediante un outline renderizado con **stencil buffer** (color y grosor configurables).
+* **Bounding volumes y Frustum Culling:** cada malla calcula su **AABB** y **OBB**; los objetos fuera del frustum se descartan antes de renderizar.
+* **Octree:** estructura de aceleración espacial usada tanto para el frustum culling como para la selección con el ratón en objetos estáticos (con comprobación aparte para objetos dinámicos).
 
 ### Formato propio y Library
 * Cada asset de `assets/` tiene su fichero `.meta` con su UID y sus opciones de importado.
 * Al importar se generan en `Library/` los ficheros propios (`.cmodel`, `.cmesh` y `.ctex`), nombrados con el UID del recurso.
 * La carpeta `Library/` se puede borrar: se vuelve a generar al arrancar a partir de `assets/` y de los `.meta`.
+* **Opciones de importado** en el Inspector al seleccionar un asset:
+  * **Texturas:** Flip X, Flip Y, filtrado (`Linear` / `Nearest`) y wrapping (`Repeat` / `Clamp`).
+  * **Modelos / mallas:** escala global, conversión de ejes (`Default`, `Y-Up`, `Z-Up`), ignorar cámaras e ignorar luces.
+  * Al pulsar **Apply**, se actualiza el `.meta`, se regeneran los ficheros de `Library/` y se recarga el recurso en la escena.
 
 ### Gestión de recursos
 * `ModuleResources` carga cada malla y textura una sola vez y lleva la cuenta de cuántos componentes la usan.
@@ -95,8 +125,32 @@
 * Árbol de carpetas de `assets/` y contenido de la carpeta abierta, con el tipo de cada fichero.
 * Al seleccionar un asset, el Inspector muestra su ruta, tipo, tamaño, UID, si está en uso y los ficheros que ha generado en Library.
 * Doble clic: un modelo se añade a la escena, una escena se abre y una textura se aplica al GameObject seleccionado.
-* Se puede arrastrar un asset de la ventana a la vista de escena.
+* Se puede arrastrar un asset de la ventana a la vista de escena o a los componentes **Mesh** y **Texture** del Inspector.
 * Borrar un asset elimina también su `.meta` y sus ficheros de Library (los que comparte con otro asset se conservan). No se puede borrar un asset que se está usando.
+
+---
+
+## Funcionalidad adicional (fuera de los requerimientos)
+
+* **Gizmos de transformación 3D (ImGuizmo):** manipulación visual de traslación, rotación y escala directamente en la vista de escena (`W`, `E`, `R`) con cambio entre espacio `Local` y `World`.
+* **Sistema de Deshacer / Rehacer (`Ctrl + Z` / `Ctrl + Y`):** historial basado en patrón *Command* para transformaciones, reparentado y operaciones de jerarquía.
+* **Portapapeles y duplicación:** copiar, cortar, pegar y duplicar GameObjects (`Ctrl + C`, `Ctrl + X`, `Ctrl + V`, `Ctrl + D`).
+* **Highlight con Stencil Buffer:** contorno configurable (color y grosor) alrededor del GameObject seleccionado y sus hijos.
+* **Visualización de OBB y estadísticas de culling:** además de las AABB y nodos del Octree, el editor permite visualizar OBBs y muestra contadores de objetos renderizados, descartados y tests de frustum en tiempo real.
+* **Control de simulación ampliado:** avance frame a frame (**Step**), escala de velocidad del juego y borde de estado en la vista de escena (azul en Play, naranja en Pausa).
+* **Aviso de cambios sin guardar:** confirmación antes de abrir otra escena, crear una escena nueva o cerrar el editor si hay modificaciones pendientes.
+* **Gráficas de rendimiento y consola con filtros:** historial de FPS/ms, información de hardware, filtros/limpieza/copia en la consola y restablecimiento rápido de la disposición de ventanas (`Ctrl + Shift + R`).
+
+---
+
+## Comentarios adicionales para el profesor
+
+* **Escena inicial:** al arrancar se carga automáticamente `assets/Street/Street environment_V01.FBX`, junto con sus texturas asociadas en `assets/Street/`.
+* **Regeneración de `Library/`:** la carpeta `Library/` no se incluye en el repositorio ni en la build de entrega para mantener solo los ficheros necesarios; se regenera íntegramente al iniciar el motor a partir de `assets/` y los ficheros `.meta` (junto con `Library/timestamps.json` para evitar reimportaciones innecesarias).
+* **Optimización con Octree:** el Octree almacena los objetos estáticos para acelerar tanto el frustum culling como el raycast de picking. Los objetos dinámicos se evalúan en una lista separada para evitar reconstruir el árbol innecesariamente.
+* **Conteo de referencias:** el estado de carga en GPU y el número de referencias activas de cada malla y textura se pueden visualizar en tiempo real abriendo **View > Resources & References**.
+* **Separación de controles de cámara y gizmos:** mientras se interactúa con un gizmo de ImGuizmo se bloquea el movimiento de la ventana de escena para evitar arrastres accidentales; al navegar con la cámara se desactivan temporalmente los atajos `W/E/R` de los gizmos.
+* **Importadores desacoplados:** el código de Assimp y DevIL está aislado en los módulos de importación (`Model` / `TextureImporter`) y en tiempo de ejecución la escena solo consume los formatos binarios propios (`.cmodel`, `.cmesh`, `.ctex`).
 
 ---
 
@@ -115,7 +169,7 @@
 
 ## Librerías utilizadas
 
-SDL3, glad (OpenGL 4.6), Dear ImGui, Assimp, DevIL, GLM y RapidJSON. Sus licencias están en la carpeta `Licences/`.
+SDL3, glad (OpenGL 4.6), Dear ImGui, ImGuizmo, Assimp, DevIL, GLM y RapidJSON. Sus licencias están en la carpeta `Licences/` (o `Licencias/` en la build de entrega).
 
 ## Licencia
 

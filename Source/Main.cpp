@@ -21,7 +21,7 @@ static std::string CopyDroppedFileToAssets(const std::string& droppedPath)
     if (!assetsRoot.empty() && !srcPath.empty())
     {
         fs::path rel = fs::relative(srcPath, assetsRoot, ec);
-        if (!ec && !rel.empty() && rel.native().rfind("..", 0) != 0 && !rel.is_absolute())
+        if (!ec && !rel.empty() && rel.generic_string().rfind("..", 0) != 0 && !rel.is_absolute())
         {
             return (fs::path("assets") / rel).lexically_normal().generic_string();
         }
