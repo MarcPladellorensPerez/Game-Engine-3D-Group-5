@@ -162,6 +162,7 @@ private:
     GameObject* pendingPasteTarget = nullptr;
     GameObject* pendingReparentObject = nullptr;
     GameObject* pendingReparentParent = nullptr;
+    GameObject* pendingRevealInHierarchy = nullptr;
 
     // Configuration / Performance stats
     std::vector<float> fpsLog;

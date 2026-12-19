@@ -19,6 +19,7 @@ public:
     bool Remove(GameObject* go);
 
     void Intersect(std::vector<GameObject*>& outObjects, const Frustum& frustum, int* outTestCount = nullptr) const;
+    void Intersect(std::vector<GameObject*>& outObjects, const Ray& ray, int* outTestCount = nullptr) const;
     void CollectNodeBoxes(std::vector<AABB>& outBoxes) const;
 
     const AABB& GetBox() const { return box; }

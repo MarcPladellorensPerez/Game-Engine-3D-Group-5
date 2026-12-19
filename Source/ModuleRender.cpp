@@ -11,6 +11,8 @@
 #include "Frustum.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <functional>
+#include <algorithm>
+#include <cfloat>
 
 // Fallback shader sources
 static const char* fallbackVertexShader = R"(#version 460 core
@@ -315,6 +317,153 @@ void ModuleRender::RebuildOctree()
     }
 
     octreeDirty = false;
+}
+
+GameObject* ModuleRender::PickGameObject(const Ray& worldRay)
+{
+    if (octreeDirty)
+    {
+        RebuildOctree();
+    }
+
+    lastPickingRay = worldRay;
+    hasLastPickingRay = true;
+    lastPickingRayLength = (App && App->camera) ? App->camera->GetFarPlane() : 200.0f;
+
+    int testCount = 0;
+    std::vector<std::pair<GameObject*, float>> candidates;
+
+    auto testObjectAABB = [&](GameObject* go) {
+        if (!go || !go->IsActive()) return;
+        const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+        if (!mesh || mesh->GetVertexCount() == 0) return;
+
+        ++testCount;
+        float dist = 0.0f;
+        if (worldRay.Intersects(go->GetGlobalAABB(), dist))
+        {
+            candidates.emplace_back(go, dist);
+        }
+    };
+
+    if (useOctree)
+    {
+        std::vector<GameObject*> staticHits;
+        octree.Intersect(staticHits, worldRay, &testCount);
+        std::unordered_set<GameObject*> staticSet(staticHits.begin(), staticHits.end());
+
+        for (GameObject* go : staticSet)
+        {
+            testObjectAABB(go);
+        }
+
+        std::function<void(GameObject*)> walkDynamic = [&](GameObject* go) {
+            if (!go || !go->IsActive()) return;
+            if (!go->IsStatic())
+            {
+                testObjectAABB(go);
+            }
+            for (GameObject* child : go->GetChildren()) walkDynamic(child);
+        };
+        if (App && App->scene)
+        {
+            for (GameObject* rootGo : App->scene->GetGameObjects()) walkDynamic(rootGo);
+        }
+    }
+    else
+    {
+        std::function<void(GameObject*)> walkAll = [&](GameObject* go) {
+            if (!go || !go->IsActive()) return;
+            testObjectAABB(go);
+            for (GameObject* child : go->GetChildren()) walkAll(child);
+        };
+        if (App && App->scene)
+        {
+            for (GameObject* rootGo : App->scene->GetGameObjects()) walkAll(rootGo);
+        }
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const auto& a, const auto& b) { return a.second < b.second; });
+
+    GameObject* closestGO = nullptr;
+    float closestDist = FLT_MAX;
+
+    for (const auto& entry : candidates)
+    {
+        if (entry.second > closestDist)
+        {
+            break;
+        }
+
+        GameObject* go = entry.first;
+        const ComponentTransform* transform = go->GetComponent<ComponentTransform>();
+        const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+        if (!transform || !mesh) continue;
+
+        const glm::mat4 invGlobal = glm::inverse(transform->GetGlobalMatrix());
+        Ray localRay;
+        localRay.origin = glm::vec3(invGlobal * glm::vec4(worldRay.origin, 1.0f));
+        localRay.direction = glm::vec3(invGlobal * glm::vec4(worldRay.direction, 0.0f));
+
+        const auto& verts = mesh->GetVertices();
+        const auto& inds = mesh->GetIndices();
+
+        if (!inds.empty())
+        {
+            for (size_t i = 0; i + 2 < inds.size(); i += 3)
+            {
+                ++testCount;
+                float triDist = 0.0f;
+                if (localRay.IntersectsTriangle(verts[inds[i]].Position,
+                                                verts[inds[i + 1]].Position,
+                                                verts[inds[i + 2]].Position,
+                                                triDist))
+                {
+                    if (triDist < closestDist)
+                    {
+                        closestDist = triDist;
+                        closestGO = go;
+                    }
+                }
+            }
+        }
+        else
+        {
+            for (size_t i = 0; i + 2 < verts.size(); i += 3)
+            {
+                ++testCount;
+                float triDist = 0.0f;
+                if (localRay.IntersectsTriangle(verts[i].Position,
+                                                verts[i + 1].Position,
+                                                verts[i + 2].Position,
+                                                triDist))
+                {
+                    if (triDist < closestDist)
+                    {
+                        closestDist = triDist;
+                        closestGO = go;
+                    }
+                }
+            }
+        }
+    }
+
+    if (closestGO)
+    {
+        lastPickingRayLength = closestDist;
+        LOG("[Picking] Selected '%s' (dist=%.2f, tests=%d)", closestGO->GetName().c_str(), closestDist, testCount);
+    }
+    else
+    {
+        LOG("[Picking] Nothing hit (deselected, tests=%d)", testCount);
+    }
+
+    if (App && App->scene)
+    {
+        App->scene->SetSelectedGameObject(closestGO);
+    }
+    return closestGO;
 }
 
 ModuleRender::ModuleRender() {}
@@ -726,6 +875,13 @@ UpdateStatus ModuleRender::Update()
                 box.GetCorners(corners);
                 AddDebugBox(corners, glm::vec3(0.0f, 0.85f, 1.0f));
             }
+        }
+
+        if (drawPickingRay && hasLastPickingRay)
+        {
+            AddDebugLine(lastPickingRay.origin,
+                         lastPickingRay.origin + lastPickingRay.direction * lastPickingRayLength,
+                         glm::vec3(1.0f, 0.1f, 0.1f));
         }
 
         RenderDebugLines();

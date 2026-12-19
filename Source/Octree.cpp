@@ -194,6 +194,31 @@ void Octree::Intersect(std::vector<GameObject*>& outObjects, const Frustum& frus
     }
 }
 
+void Octree::Intersect(std::vector<GameObject*>& outObjects, const Ray& ray, int* outTestCount) const
+{
+    if (!box.IsValid()) return;
+
+    if (outTestCount) ++(*outTestCount);
+    float dist = 0.0f;
+    if (!ray.Intersects(box, dist))
+    {
+        return;
+    }
+
+    for (GameObject* go : objects)
+    {
+        outObjects.push_back(go);
+    }
+
+    if (!IsLeaf())
+    {
+        for (const Octree* child : children)
+        {
+            if (child) child->Intersect(outObjects, ray, outTestCount);
+        }
+    }
+}
+
 void Octree::CollectNodeBoxes(std::vector<AABB>& outBoxes) const
 {
     if (!box.IsValid()) return;

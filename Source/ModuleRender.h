@@ -33,6 +33,8 @@ public:
     void RebuildOctree();
     const Octree& GetOctree() const { return octree; }
 
+    GameObject* PickGameObject(const Ray& worldRay);
+
     // Scene Framebuffer for ImGui Viewport
     bool CreateSceneFBO(int width, int height);
     void DestroySceneFBO();
@@ -61,6 +63,7 @@ public:
     bool drawCameraFrustums = true;
     bool useOctree = true;
     bool drawOctree = false;
+    bool drawPickingRay = false;
     int renderedObjectsCount = 0;
     int culledObjectsCount = 0;
     int frustumTestsCount = 0;
@@ -94,6 +97,9 @@ private:
     Shader* defaultShader = nullptr;
     Octree octree;
     bool octreeDirty = true;
+    Ray lastPickingRay;
+    bool hasLastPickingRay = false;
+    float lastPickingRayLength = 100.0f;
 
     // Scene Framebuffer Object
     GLuint sceneFBO = 0;

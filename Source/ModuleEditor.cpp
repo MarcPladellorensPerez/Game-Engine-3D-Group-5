@@ -1166,6 +1166,11 @@ void ModuleEditor::DrawSceneWindow()
             ImTextureID texID = (ImTextureID)(intptr_t)App->renderer->GetSceneTextureID();
             ImGui::Image(texID, viewSize, ImVec2(0, 1), ImVec2(1, 0));
 
+            ImVec2 imageMin = ImGui::GetItemRectMin();
+            ImVec2 imageMax = ImGui::GetItemRectMax();
+            ImGuiIO& io = ImGui::GetIO();
+            bool imageHovered = ImGui::IsItemHovered();
+
             // Assets dragged from the Assets window
             if (ImGui::BeginDragDropTarget())
             {
@@ -1183,7 +1188,40 @@ void ModuleEditor::DrawSceneWindow()
             if (App->time && App->time->IsPlaying())
             {
                 const ImU32 color = App->time->IsPaused() ? IM_COL32(230, 180, 40, 255) : IM_COL32(60, 160, 255, 255);
-                ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), color, 0.0f, 0, 3.0f);
+                ImGui::GetWindowDrawList()->AddRect(imageMin, imageMax, color, 0.0f, 0, 3.0f);
+            }
+
+            if (imageHovered &&
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                !io.KeyAlt &&
+                App->camera &&
+                !App->camera->IsNavigating())
+            {
+                float imgW = imageMax.x - imageMin.x;
+                float imgH = imageMax.y - imageMin.y;
+                if (imgW > 1.0f && imgH > 1.0f)
+                {
+                    float u = (io.MousePos.x - imageMin.x) / imgW;
+                    float v = (io.MousePos.y - imageMin.y) / imgH;
+                    if (u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f)
+                    {
+                        float ndcX = u * 2.0f - 1.0f;
+                        float ndcY = 1.0f - v * 2.0f;
+
+                        glm::mat4 invVP = glm::inverse(App->camera->GetProjectionMatrix() * App->camera->GetViewMatrix());
+                        glm::vec4 nearPt = invVP * glm::vec4(ndcX, ndcY, -1.0f, 1.0f);
+                        glm::vec4 farPt = invVP * glm::vec4(ndcX, ndcY, 1.0f, 1.0f);
+                        if (glm::abs(nearPt.w) > 1e-6f) nearPt /= nearPt.w;
+                        if (glm::abs(farPt.w) > 1e-6f) farPt /= farPt.w;
+
+                        Ray ray(glm::vec3(nearPt), glm::normalize(glm::vec3(farPt - nearPt)));
+                        GameObject* picked = App->renderer->PickGameObject(ray);
+                        if (picked)
+                        {
+                            pendingRevealInHierarchy = picked;
+                        }
+                    }
+                }
             }
         }
     }
@@ -1221,6 +1259,7 @@ void ModuleEditor::DrawHierarchyWindow()
             DrawGameObjectNode(go);
         }
     }
+    pendingRevealInHierarchy = nullptr;
 
     // Dropping a GameObject on the empty area below the tree moves it to the scene root
     const ImVec2 dropMin = ImGui::GetCursorScreenPos();
@@ -1296,6 +1335,11 @@ void ModuleEditor::DrawGameObjectNode(GameObject* go)
 
     if (go->GetChildren().empty())
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+
+    if (pendingRevealInHierarchy && App && App->scene && App->scene->IsDescendantOf(pendingRevealInHierarchy, go))
+    {
+        ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+    }
 
     bool nodeOpen = ImGui::TreeNodeEx(reinterpret_cast<void*>(go), flags, "%s", go->GetName().c_str());
     if (ImGui::IsItemClicked(0))
@@ -2087,6 +2131,7 @@ void ModuleEditor::DrawConfigurationWindow()
             ImGui::Checkbox("Frustum Culling", &App->renderer->enableFrustumCulling);
             ImGui::Checkbox("Use Octree", &App->renderer->useOctree);
             ImGui::Checkbox("Draw Octree", &App->renderer->drawOctree);
+            ImGui::Checkbox("Draw Picking Ray", &App->renderer->drawPickingRay);
             ImGui::Text("Rendered: %d | Culled: %d",
                         App->renderer->renderedObjectsCount,
                         App->renderer->culledObjectsCount);

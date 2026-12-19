@@ -24,3 +24,14 @@ struct AABB {
     glm::vec3 Center() const;
     glm::vec3 Size() const;
 };
+
+struct Ray {
+    glm::vec3 origin{0.0f};
+    glm::vec3 direction{0.0f, 0.0f, -1.0f};
+
+    Ray() = default;
+    Ray(const glm::vec3& orig, const glm::vec3& dir) : origin(orig), direction(dir) {}
+
+    bool Intersects(const AABB& aabb, float& outDistance) const;
+    bool IntersectsTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& outDistance) const;
+};

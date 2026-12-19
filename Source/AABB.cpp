@@ -77,3 +77,72 @@ glm::vec3 AABB::Size() const
 {
     return IsValid() ? (max - min) : glm::vec3(0.0f);
 }
+
+bool Ray::Intersects(const AABB& aabb, float& outDistance) const
+{
+    if (!aabb.IsValid()) return false;
+
+    float tMin = 0.0f;
+    float tMax = FLT_MAX;
+
+    for (int i = 0; i < 3; ++i)
+    {
+        if (glm::abs(direction[i]) < 1e-8f)
+        {
+            if (origin[i] < aabb.min[i] || origin[i] > aabb.max[i])
+            {
+                return false;
+            }
+        }
+        else
+        {
+            const float invD = 1.0f / direction[i];
+            float t0 = (aabb.min[i] - origin[i]) * invD;
+            float t1 = (aabb.max[i] - origin[i]) * invD;
+            if (invD < 0.0f)
+            {
+                const float tmp = t0;
+                t0 = t1;
+                t1 = tmp;
+            }
+            tMin = glm::max(tMin, t0);
+            tMax = glm::min(tMax, t1);
+            if (tMax < tMin)
+            {
+                return false;
+            }
+        }
+    }
+
+    outDistance = tMin;
+    return true;
+}
+
+bool Ray::IntersectsTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& outDistance) const
+{
+    const float eps = 1e-6f;
+    const glm::vec3 e1 = b - a;
+    const glm::vec3 e2 = c - a;
+    const glm::vec3 pvec = glm::cross(direction, e2);
+    const float det = glm::dot(e1, pvec);
+
+    if (glm::abs(det) < eps) return false;
+
+    const float invDet = 1.0f / det;
+    const glm::vec3 tvec = origin - a;
+    const float u = glm::dot(tvec, pvec) * invDet;
+    if (u < 0.0f || u > 1.0f) return false;
+
+    const glm::vec3 qvec = glm::cross(tvec, e1);
+    const float v = glm::dot(direction, qvec) * invDet;
+    if (v < 0.0f || u + v > 1.0f) return false;
+
+    const float t = glm::dot(e2, qvec) * invDet;
+    if (t > eps)
+    {
+        outDistance = t;
+        return true;
+    }
+
+    return false;
+}
