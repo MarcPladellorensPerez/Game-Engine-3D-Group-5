@@ -1699,13 +1699,13 @@ void ModuleEditor::DrawInspectorWindow()
             ImGui::EndPopup();
         }
     }
-    else if (!selectedAssetPath.empty())
+    else if (!selectedAssetPath.empty() && std::filesystem::exists(selectedAssetPath))
     {
         DrawAssetInspector();
     }
     else
     {
-        ImGui::TextDisabled("No GameObject selected.");
+        ImGui::TextDisabled("No GameObject or Asset selected.");
     }
 
     ImGui::End();
@@ -2047,45 +2047,6 @@ void ModuleEditor::DrawConfigurationWindow()
         GLint maxTexSize = 0;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexSize);
         ImGui::Text("GPU Max Texture Size: %d x %d", maxTexSize, maxTexSize);
-        ImGui::Separator();
-
-        static int filterMode = 0; 
-        static int wrapMode   = 0; 
-
-        const char* filterOptions[] = { "Linear (Bilinear)", "Nearest (Pixelated)" };
-        const char* wrapOptions[]   = { "Repeat", "Clamp to Edge", "Mirrored Repeat" };
-
-        bool changed = false;
-        changed |= ImGui::Combo("Filter Mode", &filterMode, filterOptions, IM_ARRAYSIZE(filterOptions));
-        changed |= ImGui::Combo("Wrap Mode",   &wrapMode,   wrapOptions,   IM_ARRAYSIZE(wrapOptions));
-
-        if (changed || ImGui::Button("Apply to All Textures"))
-        {
-            GLint minF = (filterMode == 0) ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST;
-            GLint magF = (filterMode == 0) ? GL_LINEAR               : GL_NEAREST;
-            GLint wrap = (wrapMode   == 0) ? GL_REPEAT
-                       : (wrapMode   == 1) ? GL_CLAMP_TO_EDGE
-                                           : GL_MIRRORED_REPEAT;
-
-            auto applyToTex = [&](unsigned int tid) {
-                if (tid == 0) return;
-                glBindTexture(GL_TEXTURE_2D, tid);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minF);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magF);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-                glBindTexture(GL_TEXTURE_2D, 0);
-            };
-
-            std::function<void(GameObject*)> walk = [&](GameObject* go) {
-                if (!go) return;
-                ComponentTexture* t = go->GetComponent<ComponentTexture>();
-                if (t) applyToTex(t->GetTextureID());
-                for (auto* child : go->GetChildren()) walk(child);
-            };
-            if (App && App->scene)
-                for (auto* go : App->scene->GetGameObjects()) walk(go);
-        }
 
         ImGui::Separator();
         ImGui::Text("Loaded Textures:");
@@ -2226,6 +2187,93 @@ void ModuleEditor::SyncSceneComponentsWithResources()
     for (GameObject* go : App->scene->GetGameObjects())
     {
         SyncGameObjectResourcesRecursive(go);
+    }
+}
+
+void ModuleEditor::DrawAssetImportSettingsUI(const std::string& assetPath, bool isModal, bool* modalOpenFlag)
+{
+    static AssetMetadata currentMeta;
+    static std::string loadedForPath = "";
+    if (loadedForPath != assetPath)
+    {
+        currentMeta = AssetMetadata{};
+        MetaManager::CreateOrLoadMeta(assetPath, currentMeta);
+        loadedForPath = assetPath;
+    }
+
+    ImGui::Text("Asset: %s", assetPath.c_str());
+    ImGui::Text("UID: %llu", (unsigned long long)currentMeta.uid);
+    ImGui::Separator();
+
+    if (currentMeta.type == AssetType::TEXTURE)
+    {
+        ImGui::Text("Texture Import Options:");
+        ImGui::Checkbox("Flip Y (DirectX / OpenGL flip)", &currentMeta.texOptions.flipY);
+        ImGui::Checkbox("Flip X", &currentMeta.texOptions.flipX);
+
+        const char* filterNames[] = { "Linear", "Nearest" };
+        ImGui::Combo("Filter Mode", &currentMeta.texOptions.filterMode, filterNames, IM_ARRAYSIZE(filterNames));
+
+        const char* wrapNames[] = { "Repeat", "Clamp" };
+        ImGui::Combo("Wrap Mode", &currentMeta.texOptions.wrapMode, wrapNames, IM_ARRAYSIZE(wrapNames));
+    }
+    else if (currentMeta.type == AssetType::MODEL)
+    {
+        ImGui::Text("Mesh / Model Import Options:");
+        ImGui::DragFloat("Global Scale", &currentMeta.meshOptions.globalScale, 0.01f, 0.001f, 100.0f, "%.3f");
+
+        const char* axisNames[] = { "Default", "Y-Up", "Z-Up" };
+        ImGui::Combo("Axis Conversion", &currentMeta.meshOptions.axisConversion, axisNames, IM_ARRAYSIZE(axisNames));
+
+        ImGui::Checkbox("Ignore Cameras", &currentMeta.meshOptions.ignoreCameras);
+        ImGui::Checkbox("Ignore Lights", &currentMeta.meshOptions.ignoreLights);
+    }
+    else
+    {
+        ImGui::TextDisabled("No import settings available for this file type.");
+        return;
+    }
+
+    ImGui::Separator();
+    if (ImGui::Button("Apply", ImVec2(90, 0)))
+    {
+        currentMeta.optionsHash = currentMeta.GetOptionsHash();
+        currentMeta.SaveToFile(MetaManager::GetMetaPath(assetPath));
+        if (MetaManager::ImportAssetToLibrary(assetPath, currentMeta) && App && App->resources)
+        {
+            App->resources->ReloadResourcesForAsset(assetPath);
+            SyncSceneComponentsWithResources();
+        }
+        if (assetPath == selectedAssetPath)
+        {
+            auto refreshed = std::make_unique<AssetMetadata>();
+            if (refreshed->LoadFromFile(MetaManager::GetMetaPath(assetPath)))
+            {
+                selectedAssetMeta = std::move(refreshed);
+            }
+        }
+        if (isModal && modalOpenFlag)
+        {
+            *modalOpenFlag = false;
+            loadedForPath.clear();
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Revert", ImVec2(90, 0)))
+    {
+        currentMeta = AssetMetadata{};
+        MetaManager::CreateOrLoadMeta(assetPath, currentMeta);
+    }
+    if (isModal && modalOpenFlag)
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(90, 0)))
+        {
+            *modalOpenFlag = false;
+            loadedForPath.clear();
+            ImGui::CloseCurrentPopup();
+        }
     }
 }
 
@@ -2588,6 +2636,11 @@ void ModuleEditor::DrawAssetInspector()
         {
             ImGui::BulletText("%s", file.c_str());
         }
+    }
+
+    if (ImGui::CollapsingHeader("Import Settings", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        DrawAssetImportSettingsUI(selectedAssetPath, false);
     }
 }
 

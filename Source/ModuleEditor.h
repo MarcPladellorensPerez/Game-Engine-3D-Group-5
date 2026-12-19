@@ -92,6 +92,7 @@ private:
     void DrawAssetsWindow();
     void DrawAssetFolderNode(const std::string& folder);
     void DrawAssetInspector();
+    void DrawAssetImportSettingsUI(const std::string& assetPath, bool isModal, bool* modalOpenFlag = nullptr);
     void DrawDeleteAssetModal();
     void RefreshAssetEntries();
     void SelectAsset(const std::string& path);
