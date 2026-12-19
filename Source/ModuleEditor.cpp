@@ -1144,8 +1144,14 @@ void ModuleEditor::DrawSceneWindow()
     ImGui::SetNextWindowSize(ImVec2(sceneW, sceneH), cond);
     ImGui::SetNextWindowCollapsed(false, cond);
 
+    ImGuiWindowFlags sceneFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    if (wasUsingGizmo || ImGuizmo::IsUsing() || ImGuizmo::IsOver())
+    {
+        sceneFlags |= ImGuiWindowFlags_NoMove;
+    }
+
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    if (!ImGui::Begin("Scene", &showSceneWindow, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+    if (!ImGui::Begin("Scene", &showSceneWindow, sceneFlags))
     {
         isSceneWindowHovered = false;
         isSceneWindowFocused = false;
@@ -1225,6 +1231,10 @@ void ModuleEditor::DrawSceneWindow()
                 ImGuizmo::Manipulate(&view[0][0], &projection[0][0], op, mode, &worldMatrix[0][0]);
 
                 bool usingNow = ImGuizmo::IsUsing();
+                if (usingNow || ImGuizmo::IsOver())
+                {
+                    ImGui::SetNextFrameWantCaptureMouse(true);
+                }
                 if (!wasUsingGizmo && usingNow)
                 {
                     gizmoTargetGO = selected;
