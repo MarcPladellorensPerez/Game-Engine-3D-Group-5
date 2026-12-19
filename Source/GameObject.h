@@ -50,6 +50,9 @@ public:
     bool IsActive() const { return active; }
     void SetActive(bool act) { active = act; }
 
+    bool IsStatic() const { return isStatic; }
+    void SetStatic(bool stat);
+
     GameObject* GetParent() const { return parent; }
     void SetParent(GameObject* p) { parent = p; }
 
@@ -67,6 +70,7 @@ private:
     uint64_t uid = 0;
     std::string name;
     bool active = true;
+    bool isStatic = false;
     GameObject* parent = nullptr;
     std::vector<GameObject*> children;
     std::vector<Component*> components;

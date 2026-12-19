@@ -4,6 +4,8 @@
 #include "ComponentTexture.h"
 #include "ComponentCamera.h"
 #include "Metadata.h"
+#include "Application.h"
+#include "ModuleRender.h"
 #include <glad/glad.h>
 #include <algorithm>
 
@@ -132,6 +134,7 @@ GameObject* GameObject::Clone(GameObject* newParent, bool appendCopySuffix, bool
 
     GameObject* copy = new GameObject(cloneName, newParent);
     copy->active = this->active;
+    copy->isStatic = this->isStatic;
 
     ComponentTransform* srcTransform = GetComponent<ComponentTransform>();
     ComponentTransform* copyTransform = copy->GetComponent<ComponentTransform>();
@@ -335,9 +338,25 @@ void GameObject::RemoveComponent(ComponentType type)
     }
 }
 
+void GameObject::SetStatic(bool stat)
+{
+    if (isStatic != stat)
+    {
+        isStatic = stat;
+        if (App && App->renderer)
+        {
+            App->renderer->InvalidateOctree();
+        }
+    }
+}
+
 void GameObject::MarkBoundsDirty()
 {
     boundsDirty = true;
+    if (isStatic && App && App->renderer)
+    {
+        App->renderer->InvalidateOctree();
+    }
 }
 
 void GameObject::UpdateBoundingBoxes() const

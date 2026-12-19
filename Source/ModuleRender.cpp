@@ -10,6 +10,7 @@
 #include "ComponentCamera.h"
 #include "Frustum.h"
 #include <glm/gtc/matrix_transform.hpp>
+#include <functional>
 
 // Fallback shader sources
 static const char* fallbackVertexShader = R"(#version 460 core
@@ -77,7 +78,7 @@ void main()
 
 #include "GameObject.h"
 
-void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum)
+void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum, const std::unordered_set<const GameObject*>* octreeVisibleSet)
 {
     if (!go || !go->IsActive()) return;
 
@@ -90,10 +91,31 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
         bool visible = true;
         if (cullingFrustum && go->GetGlobalAABB().IsValid())
         {
-            if (cullingFrustum->ContainsAABB(go->GetGlobalAABB()) == FrustumTestResult::OUTSIDE)
+            if (go->IsStatic() && octreeVisibleSet != nullptr)
             {
-                visible = false;
-                ++culledObjectsCount;
+                if (octreeVisibleSet->find(go) == octreeVisibleSet->end())
+                {
+                    visible = false;
+                    ++culledObjectsCount;
+                }
+                else
+                {
+                    ++frustumTestsCount;
+                    if (cullingFrustum->ContainsAABB(go->GetGlobalAABB()) == FrustumTestResult::OUTSIDE)
+                    {
+                        visible = false;
+                        ++culledObjectsCount;
+                    }
+                }
+            }
+            else
+            {
+                ++frustumTestsCount;
+                if (cullingFrustum->ContainsAABB(go->GetGlobalAABB()) == FrustumTestResult::OUTSIDE)
+                {
+                    visible = false;
+                    ++culledObjectsCount;
+                }
             }
         }
 
@@ -162,7 +184,7 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
 
     for (const GameObject* child : go->GetChildren())
     {
-        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker, cullingFrustum);
+        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker, cullingFrustum, octreeVisibleSet);
     }
 }
 
@@ -240,6 +262,59 @@ ComponentCamera* ModuleRender::FindMainGameCamera() const
         }
     }
     return nullptr;
+}
+
+void ModuleRender::RebuildOctree()
+{
+    octree.Clear();
+    staticObjectsCount = 0;
+    dynamicObjectsCount = 0;
+
+    std::vector<GameObject*> staticObjs;
+    AABB worldLimits;
+
+    std::function<void(GameObject*)> collect = [&](GameObject* go) {
+        if (!go) return;
+        const ComponentMesh* mesh = go->GetComponent<ComponentMesh>();
+        if (mesh && mesh->GetVertexCount() > 0 && go->GetGlobalAABB().IsValid())
+        {
+            if (go->IsStatic())
+            {
+                ++staticObjectsCount;
+                staticObjs.push_back(go);
+                worldLimits.Enclose(go->GetGlobalAABB());
+            }
+            else
+            {
+                ++dynamicObjectsCount;
+            }
+        }
+        for (GameObject* child : go->GetChildren())
+        {
+            collect(child);
+        }
+    };
+
+    if (App && App->scene)
+    {
+        for (GameObject* go : App->scene->GetGameObjects())
+        {
+            collect(go);
+        }
+    }
+
+    if (worldLimits.IsValid())
+    {
+        worldLimits.min -= glm::vec3(0.5f);
+        worldLimits.max += glm::vec3(0.5f);
+        octree.Create(worldLimits, 4, 6);
+        for (GameObject* go : staticObjs)
+        {
+            octree.Insert(go);
+        }
+    }
+
+    octreeDirty = false;
 }
 
 ModuleRender::ModuleRender() {}
@@ -597,8 +672,14 @@ UpdateStatus ModuleRender::Update()
             DrawGrid();
         }
 
+        if (octreeDirty)
+        {
+            RebuildOctree();
+        }
+
         renderedObjectsCount = 0;
         culledObjectsCount = 0;
+        frustumTestsCount = 0;
 
         const Frustum* cullingFrustum = nullptr;
         if (enableFrustumCulling)
@@ -616,12 +697,34 @@ UpdateStatus ModuleRender::Update()
             }
         }
 
+        std::unordered_set<const GameObject*> octreeVisibleSet;
+        const std::unordered_set<const GameObject*>* octreeSetPtr = nullptr;
+        if (cullingFrustum && useOctree)
+        {
+            std::vector<GameObject*> staticCandidates;
+            octree.Intersect(staticCandidates, *cullingFrustum, &frustumTestsCount);
+            octreeVisibleSet.insert(staticCandidates.begin(), staticCandidates.end());
+            octreeSetPtr = &octreeVisibleSet;
+        }
+
         // Render all GameObjects in scene
         for (GameObject* go : App->scene->GetGameObjects())
         {
             if (go)
             {
-                DrawGameObject(go, defaultShader->GetProgramID(), checkerTextureID, showCheckerTexture, cullingFrustum);
+                DrawGameObject(go, defaultShader->GetProgramID(), checkerTextureID, showCheckerTexture, cullingFrustum, octreeSetPtr);
+            }
+        }
+
+        if (drawOctree)
+        {
+            std::vector<AABB> nodeBoxes;
+            octree.CollectNodeBoxes(nodeBoxes);
+            for (const AABB& box : nodeBoxes)
+            {
+                glm::vec3 corners[8];
+                box.GetCorners(corners);
+                AddDebugBox(corners, glm::vec3(0.0f, 0.85f, 1.0f));
             }
         }
 
@@ -643,6 +746,8 @@ UpdateStatus ModuleRender::PostUpdate()
 bool ModuleRender::CleanUp()
 {
     LOG("Destroying 3D Renderer");
+
+    octree.Clear();
 
     DestroyGridBuffers();
     DestroyDebugLineBuffers();

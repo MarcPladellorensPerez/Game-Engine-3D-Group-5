@@ -24,6 +24,22 @@ void AABB::Enclose(const AABB& other)
     max = glm::max(max, other.max);
 }
 
+bool AABB::Contains(const AABB& other) const
+{
+    if (!IsValid() || !other.IsValid()) return false;
+    return other.min.x >= min.x && other.max.x <= max.x &&
+           other.min.y >= min.y && other.max.y <= max.y &&
+           other.min.z >= min.z && other.max.z <= max.z;
+}
+
+bool AABB::Intersects(const AABB& other) const
+{
+    if (!IsValid() || !other.IsValid()) return false;
+    return min.x <= other.max.x && max.x >= other.min.x &&
+           min.y <= other.max.y && max.y >= other.min.y &&
+           min.z <= other.max.z && max.z >= other.min.z;
+}
+
 void AABB::GetCorners(glm::vec3 out[8]) const
 {
     out[0] = glm::vec3(min.x, min.y, min.z);

@@ -1,10 +1,12 @@
 #pragma once
 #include "Module.h"
+#include "Octree.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
+#include <unordered_set>
 
 class Shader;
 class GameObject;
@@ -24,8 +26,12 @@ public:
     UpdateStatus PostUpdate() override;
     bool CleanUp() override;
 
-    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum = nullptr);
+    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum = nullptr, const std::unordered_set<const GameObject*>* octreeVisibleSet = nullptr);
     ComponentCamera* FindMainGameCamera() const;
+
+    void InvalidateOctree() { octreeDirty = true; }
+    void RebuildOctree();
+    const Octree& GetOctree() const { return octree; }
 
     // Scene Framebuffer for ImGui Viewport
     bool CreateSceneFBO(int width, int height);
@@ -53,8 +59,13 @@ public:
     bool drawOBB = false;
     bool enableFrustumCulling = true;
     bool drawCameraFrustums = true;
+    bool useOctree = true;
+    bool drawOctree = false;
     int renderedObjectsCount = 0;
     int culledObjectsCount = 0;
+    int frustumTestsCount = 0;
+    size_t staticObjectsCount = 0;
+    size_t dynamicObjectsCount = 0;
 
     // 3D Grid
     bool showGrid = true;
@@ -81,6 +92,8 @@ private:
     SDL_GLContext context = nullptr;
     GLuint checkerTextureID = 0;
     Shader* defaultShader = nullptr;
+    Octree octree;
+    bool octreeDirty = true;
 
     // Scene Framebuffer Object
     GLuint sceneFBO = 0;

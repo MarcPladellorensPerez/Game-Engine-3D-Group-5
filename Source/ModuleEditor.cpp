@@ -1417,6 +1417,13 @@ void ModuleEditor::DrawInspectorWindow()
         }
 
         ImGui::SameLine();
+        bool isStatic = selected->IsStatic();
+        if (ImGui::Checkbox("Static", &isStatic))
+        {
+            selected->SetStatic(isStatic);
+        }
+
+        ImGui::SameLine();
         if (ImGui::Button("Duplicate"))
         {
             DuplicateSelectedGameObject();
@@ -1899,9 +1906,15 @@ void ModuleEditor::DrawConfigurationWindow()
             ImGui::Checkbox("Draw OBB", &App->renderer->drawOBB);
             ImGui::Checkbox("Draw Camera Frustums", &App->renderer->drawCameraFrustums);
             ImGui::Checkbox("Frustum Culling", &App->renderer->enableFrustumCulling);
+            ImGui::Checkbox("Use Octree", &App->renderer->useOctree);
+            ImGui::Checkbox("Draw Octree", &App->renderer->drawOctree);
             ImGui::Text("Rendered: %d | Culled: %d",
                         App->renderer->renderedObjectsCount,
                         App->renderer->culledObjectsCount);
+            ImGui::Text("Frustum Tests: %d (Static: %zu | Dynamic: %zu)",
+                        App->renderer->frustumTestsCount,
+                        App->renderer->staticObjectsCount,
+                        App->renderer->dynamicObjectsCount);
 
             ImGui::Separator();
             ImGui::Checkbox("Show 3D Grid", &App->renderer->showGrid);
