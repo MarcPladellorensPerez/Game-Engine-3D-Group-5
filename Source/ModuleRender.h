@@ -9,6 +9,8 @@
 class Shader;
 class GameObject;
 class ComponentMesh;
+class Frustum;
+class ComponentCamera;
 
 class ModuleRender : public Module
 {
@@ -22,7 +24,8 @@ public:
     UpdateStatus PostUpdate() override;
     bool CleanUp() override;
 
-    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker);
+    void DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum = nullptr);
+    ComponentCamera* FindMainGameCamera() const;
 
     // Scene Framebuffer for ImGui Viewport
     bool CreateSceneFBO(int width, int height);
@@ -48,6 +51,10 @@ public:
     bool useLighting = true;
     bool drawAABB = false;
     bool drawOBB = false;
+    bool enableFrustumCulling = true;
+    bool drawCameraFrustums = true;
+    int renderedObjectsCount = 0;
+    int culledObjectsCount = 0;
 
     // 3D Grid
     bool showGrid = true;

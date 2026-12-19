@@ -54,6 +54,12 @@ glm::mat4 ComponentCamera::GetViewProjectionMatrix() const
     return GetProjectionMatrix() * GetViewMatrix();
 }
 
+const Frustum& ComponentCamera::GetFrustum() const
+{
+    frustum.Update(GetViewProjectionMatrix());
+    return frustum;
+}
+
 void ComponentCamera::SetViewMatrix(const glm::mat4& view)
 {
     manualViewMatrix = view;
@@ -121,6 +127,7 @@ void ComponentCamera::Save(rapidjson::Value& obj, JsonAllocator& alloc) const
     obj.AddMember("farPlane", farPlane, alloc);
     obj.AddMember("aspectRatio", aspectRatio, alloc);
     obj.AddMember("isMainCamera", isMainCamera, alloc);
+    obj.AddMember("frustumCulling", frustumCulling, alloc);
 
     rapidjson::Value bgArr(rapidjson::kArrayType);
     bgArr.PushBack(backgroundColor.r, alloc);
@@ -149,6 +156,9 @@ void ComponentCamera::Load(const rapidjson::Value& obj)
 
     if (obj.HasMember("isMainCamera") && obj["isMainCamera"].IsBool())
         isMainCamera = obj["isMainCamera"].GetBool();
+
+    if (obj.HasMember("frustumCulling") && obj["frustumCulling"].IsBool())
+        frustumCulling = obj["frustumCulling"].GetBool();
 
     if (obj.HasMember("backgroundColor") && obj["backgroundColor"].IsArray() && obj["backgroundColor"].Size() == 4)
     {

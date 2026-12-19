@@ -1615,6 +1615,12 @@ void ModuleEditor::DrawInspectorWindow()
                 compCam->SetMainCamera(isMain);
             }
 
+            bool culling = compCam->IsFrustumCullingEnabled();
+            if (ImGui::Checkbox("Frustum Culling", &culling))
+            {
+                compCam->SetFrustumCullingEnabled(culling);
+            }
+
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.2f, 0.2f, 0.8f));
             if (ImGui::Button("Remove Camera Component"))
@@ -1891,6 +1897,11 @@ void ModuleEditor::DrawConfigurationWindow()
             ImGui::Checkbox("Cull Face", &App->renderer->cullFace);
             ImGui::Checkbox("Draw AABB", &App->renderer->drawAABB);
             ImGui::Checkbox("Draw OBB", &App->renderer->drawOBB);
+            ImGui::Checkbox("Draw Camera Frustums", &App->renderer->drawCameraFrustums);
+            ImGui::Checkbox("Frustum Culling", &App->renderer->enableFrustumCulling);
+            ImGui::Text("Rendered: %d | Culled: %d",
+                        App->renderer->renderedObjectsCount,
+                        App->renderer->culledObjectsCount);
 
             ImGui::Separator();
             ImGui::Checkbox("Show 3D Grid", &App->renderer->showGrid);

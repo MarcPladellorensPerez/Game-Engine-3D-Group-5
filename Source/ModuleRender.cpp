@@ -7,6 +7,8 @@
 #include "ComponentTransform.h"
 #include "ComponentMesh.h"
 #include "ComponentTexture.h"
+#include "ComponentCamera.h"
+#include "Frustum.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 // Fallback shader sources
@@ -75,7 +77,7 @@ void main()
 
 #include "GameObject.h"
 
-void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker)
+void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgram, unsigned int checkerTexID, bool globalShowChecker, const Frustum* cullingFrustum)
 {
     if (!go || !go->IsActive()) return;
 
@@ -85,54 +87,82 @@ void ModuleRender::DrawGameObject(const GameObject* go, unsigned int shaderProgr
 
     if (transform && mesh && mesh->GetVertexCount() > 0)
     {
-        glm::mat4 modelMatrix = transform->GetGlobalMatrix();
-        glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "model"), 1, GL_FALSE, &modelMatrix[0][0]);
-
-        bool useTexture = false;
-        bool useChecker = globalShowChecker || (texture && texture->showChecker);
-
-        if (useChecker && checkerTexID != 0)
+        bool visible = true;
+        if (cullingFrustum && go->GetGlobalAABB().IsValid())
         {
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, checkerTexID);
-            glUniform1i(glGetUniformLocation(shaderProgram, "texture_diffuse1"), 0);
-            useTexture = true;
-        }
-        else if (texture && texture->GetTextureID() != 0)
-        {
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, texture->GetTextureID());
-            glUniform1i(glGetUniformLocation(shaderProgram, "texture_diffuse1"), 0);
-            useTexture = true;
-        }
-
-        glUniform1i(glGetUniformLocation(shaderProgram, "useLighting"), useLighting ? 1 : 0);
-        glUniform1i(glGetUniformLocation(shaderProgram, "useTexture"), useTexture ? 1 : 0);
-        glUniform1i(glGetUniformLocation(shaderProgram, "useVertexColor"), 0);
-        glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.75f, 0.75f, 0.75f);
-
-        DrawMesh(mesh);
-        DrawMeshNormals(mesh, shaderProgram);
-
-        if (drawAABB)
-        {
-            const AABB& aabb = go->GetGlobalAABB();
-            if (aabb.IsValid())
+            if (cullingFrustum->ContainsAABB(go->GetGlobalAABB()) == FrustumTestResult::OUTSIDE)
             {
-                glm::vec3 corners[8];
-                aabb.GetCorners(corners);
-                AddDebugBox(corners, glm::vec3(0.0f, 1.0f, 0.0f));
+                visible = false;
+                ++culledObjectsCount;
             }
         }
-        if (drawOBB && go->HasValidOBB())
+
+        if (visible)
         {
-            AddDebugBox(go->GetOBBCorners(), glm::vec3(0.2f, 0.5f, 1.0f));
+            ++renderedObjectsCount;
+
+            glm::mat4 modelMatrix = transform->GetGlobalMatrix();
+            glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "model"), 1, GL_FALSE, &modelMatrix[0][0]);
+
+            bool useTexture = false;
+            bool useChecker = globalShowChecker || (texture && texture->showChecker);
+
+            if (useChecker && checkerTexID != 0)
+            {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, checkerTexID);
+                glUniform1i(glGetUniformLocation(shaderProgram, "texture_diffuse1"), 0);
+                useTexture = true;
+            }
+            else if (texture && texture->GetTextureID() != 0)
+            {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, texture->GetTextureID());
+                glUniform1i(glGetUniformLocation(shaderProgram, "texture_diffuse1"), 0);
+                useTexture = true;
+            }
+
+            glUniform1i(glGetUniformLocation(shaderProgram, "useLighting"), useLighting ? 1 : 0);
+            glUniform1i(glGetUniformLocation(shaderProgram, "useTexture"), useTexture ? 1 : 0);
+            glUniform1i(glGetUniformLocation(shaderProgram, "useVertexColor"), 0);
+            glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.75f, 0.75f, 0.75f);
+
+            DrawMesh(mesh);
+            DrawMeshNormals(mesh, shaderProgram);
+
+            if (drawAABB)
+            {
+                const AABB& aabb = go->GetGlobalAABB();
+                if (aabb.IsValid())
+                {
+                    glm::vec3 corners[8];
+                    aabb.GetCorners(corners);
+                    AddDebugBox(corners, glm::vec3(0.0f, 1.0f, 0.0f));
+                }
+            }
+            if (drawOBB && go->HasValidOBB())
+            {
+                AddDebugBox(go->GetOBBCorners(), glm::vec3(0.2f, 0.5f, 1.0f));
+            }
+        }
+    }
+
+    if (drawCameraFrustums)
+    {
+        if (const ComponentCamera* cam = go->GetComponent<ComponentCamera>())
+        {
+            if (cam->IsActive())
+            {
+                glm::vec3 corners[8];
+                cam->GetFrustum().GetCorners(corners);
+                AddDebugBox(corners, glm::vec3(1.0f, 1.0f, 0.0f));
+            }
         }
     }
 
     for (const GameObject* child : go->GetChildren())
     {
-        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker);
+        DrawGameObject(child, shaderProgram, checkerTexID, globalShowChecker, cullingFrustum);
     }
 }
 
@@ -177,6 +207,39 @@ void ModuleRender::DrawMeshNormals(const ComponentMesh* mesh, unsigned int shade
         glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(mesh->GetFaceNormalsCount()));
         glBindVertexArray(0);
     }
+}
+
+static ComponentCamera* FindMainCameraRecursive(GameObject* go)
+{
+    if (!go || !go->IsActive()) return nullptr;
+    if (ComponentCamera* cam = go->GetComponent<ComponentCamera>())
+    {
+        if (cam->IsActive() && cam->IsMainCamera())
+        {
+            return cam;
+        }
+    }
+    for (GameObject* child : go->GetChildren())
+    {
+        if (ComponentCamera* found = FindMainCameraRecursive(child))
+        {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+ComponentCamera* ModuleRender::FindMainGameCamera() const
+{
+    if (!App || !App->scene) return nullptr;
+    for (GameObject* go : App->scene->GetGameObjects())
+    {
+        if (ComponentCamera* found = FindMainCameraRecursive(go))
+        {
+            return found;
+        }
+    }
+    return nullptr;
 }
 
 ModuleRender::ModuleRender() {}
@@ -534,12 +597,31 @@ UpdateStatus ModuleRender::Update()
             DrawGrid();
         }
 
+        renderedObjectsCount = 0;
+        culledObjectsCount = 0;
+
+        const Frustum* cullingFrustum = nullptr;
+        if (enableFrustumCulling)
+        {
+            if (ComponentCamera* mainCam = FindMainGameCamera())
+            {
+                if (mainCam->IsFrustumCullingEnabled())
+                {
+                    cullingFrustum = &mainCam->GetFrustum();
+                }
+            }
+            else if (App && App->camera)
+            {
+                cullingFrustum = &App->camera->GetEditorCamera().GetFrustum();
+            }
+        }
+
         // Render all GameObjects in scene
         for (GameObject* go : App->scene->GetGameObjects())
         {
             if (go)
             {
-                DrawGameObject(go, defaultShader->GetProgramID(), checkerTextureID, showCheckerTexture);
+                DrawGameObject(go, defaultShader->GetProgramID(), checkerTextureID, showCheckerTexture, cullingFrustum);
             }
         }
 
