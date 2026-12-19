@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 #include <cstdint>
+#include <chrono>
 #include <glm/glm.hpp>
 
 enum class ResourceType {
@@ -56,7 +57,10 @@ public:
     virtual ~ModuleResources();
 
     bool Init() override;
+    UpdateStatus Update() override;
     bool CleanUp() override;
+
+    void CheckAssetsFolder();
 
     uint64_t GenerateNewUID() const;
     uint64_t Find(const std::string& fileInAssets) const;
@@ -85,4 +89,5 @@ private:
     std::map<uint64_t, Resource*> resources;
     std::unordered_map<std::string, uint64_t> assetPathToUID;
     std::unordered_map<std::string, uint64_t> libraryPathToUID;
+    std::chrono::steady_clock::time_point lastAssetsCheckTime{};
 };

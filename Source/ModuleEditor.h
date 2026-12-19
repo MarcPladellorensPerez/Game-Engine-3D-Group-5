@@ -53,6 +53,7 @@ public:
     void ClearSceneAndLoadModel(const std::string& path);
     void ClearScene();
     void ResetWindowLayout();
+    void SyncSceneComponentsWithResources();
 
     // Scene files. Actions that would discard unsaved changes ask first
     enum class SceneFileAction { None, NewScene, OpenScene, Quit };

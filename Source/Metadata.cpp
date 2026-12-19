@@ -1,6 +1,7 @@
 #include "Metadata.h"
 #include "Application.h"
 #include "ModuleResources.h"
+#include "ModuleEditor.h"
 #include "TextureImporter.h"
 #include "Globals.h"
 #include "Model.h"
@@ -464,7 +465,7 @@ static void CleanupAssetLibraryAndResources(const std::string& assetPath, const 
     }
 }
 
-bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const std::string& libraryDir)
+bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const std::string& libraryDir, bool verbose)
 {
     if (!fs::exists(assetsDir))
     {
@@ -472,7 +473,10 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
         return true;
     }
 
-    LOG("[MetaManager] Scanning assets directory: %s", assetsDir.c_str());
+    if (verbose)
+    {
+        LOG("[MetaManager] Scanning assets directory: %s", assetsDir.c_str());
+    }
 
     auto timestamps = LoadTimestamps(libraryDir);
 
@@ -492,6 +496,7 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
             }
         }
     }
+    bool anyChange = !orphanedMetas.empty();
     for (const auto& metaPath : orphanedMetas)
     {
         std::string sourceAsset = metaPath.substr(0, metaPath.length() - 5);
@@ -557,6 +562,7 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
 
             if (needsReimport)
             {
+                anyChange = true;
                 LOG("[MetaManager] Re-importing asset: %s", pathStr.c_str());
                 if (ImportAssetToLibrary(pathStr, meta, libraryDir))
                 {
@@ -575,7 +581,10 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
     processAssetList(textureFiles, AssetType::TEXTURE);
     processAssetList(modelFiles, AssetType::MODEL);
 
-    SaveTimestamps(libraryDir, timestamps);
+    if (anyChange || !fs::exists(GetTimestampsFilePath(libraryDir)))
+    {
+        SaveTimestamps(libraryDir, timestamps);
+    }
 
     if (App && App->resources)
     {
@@ -605,6 +614,10 @@ bool MetaManager::ScanAssetsAndSyncLibrary(const std::string& assetsDir, const s
                                                      t.assetPath.empty() ? item.pathStr : t.assetPath, libTex);
                 }
             }
+        }
+        if (anyChange && App->editor)
+        {
+            App->editor->SyncSceneComponentsWithResources();
         }
     }
 

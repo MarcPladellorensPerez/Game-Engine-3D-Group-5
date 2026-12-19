@@ -2199,6 +2199,34 @@ void ModuleEditor::ResetWindowLayout()
     showConfigWindow = true;
     showConsoleWindow = true;
     showResourcesWindow = false;
+    showAssetsWindow = true;
+}
+
+static void SyncGameObjectResourcesRecursive(GameObject* go)
+{
+    if (!go) return;
+    if (ComponentMesh* mesh = go->GetComponent<ComponentMesh>())
+    {
+        mesh->SyncWithResource();
+    }
+    if (ComponentTexture* tex = go->GetComponent<ComponentTexture>())
+    {
+        tex->SyncWithResource();
+    }
+    for (GameObject* child : go->GetChildren())
+    {
+        SyncGameObjectResourcesRecursive(child);
+    }
+}
+
+void ModuleEditor::SyncSceneComponentsWithResources()
+{
+    RefreshAssetsWindow();
+    if (!App || !App->scene) return;
+    for (GameObject* go : App->scene->GetGameObjects())
+    {
+        SyncGameObjectResourcesRecursive(go);
+    }
 }
 
 void ModuleEditor::DrawResourcesWindow()

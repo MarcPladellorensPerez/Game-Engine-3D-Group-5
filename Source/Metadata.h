@@ -55,7 +55,7 @@ public:
     static std::string GetMetaPath(const std::string& assetPath);
 
     static bool CreateOrLoadMeta(const std::string& assetPath, AssetMetadata& outMeta);
-    static bool ScanAssetsAndSyncLibrary(const std::string& assetsDir = "assets", const std::string& libraryDir = "Library");
+    static bool ScanAssetsAndSyncLibrary(const std::string& assetsDir = "assets", const std::string& libraryDir = "Library", bool verbose = true);
     static bool RegenerateLibrary(const std::string& assetsDir = "assets", const std::string& libraryDir = "Library");
     static bool DeleteAsset(const std::string& assetPath, const std::string& libraryDir = "Library");
     static bool ImportAssetToLibrary(const std::string& assetPath, AssetMetadata& meta, const std::string& libraryDir = "Library");

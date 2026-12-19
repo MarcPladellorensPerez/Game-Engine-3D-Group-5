@@ -1,4 +1,6 @@
 #include "ModuleResources.h"
+#include "Application.h"
+#include "ModuleEditor.h"
 #include "Metadata.h"
 #include "CustomFormat.h"
 #include "TextureImporter.h"
@@ -153,7 +155,24 @@ bool ModuleResources::Init()
     LOG("[ModuleResources] Initializing ModuleResources and syncing Library...");
     TextureImporter::Init();
     MetaManager::ScanAssetsAndSyncLibrary("assets", "Library");
+    lastAssetsCheckTime = std::chrono::steady_clock::now();
     return true;
+}
+
+UpdateStatus ModuleResources::Update()
+{
+    auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration<double>(now - lastAssetsCheckTime).count() >= 1.0)
+    {
+        lastAssetsCheckTime = now;
+        CheckAssetsFolder();
+    }
+    return UPDATE_CONTINUE;
+}
+
+void ModuleResources::CheckAssetsFolder()
+{
+    MetaManager::ScanAssetsAndSyncLibrary("assets", "Library", false);
 }
 
 bool ModuleResources::CleanUp()
@@ -213,6 +232,11 @@ uint64_t ModuleResources::ImportFile(const std::string& fileInAssets)
             std::string libPath = GetLibraryPath(ResourceType::TEXTURE, sub.uid, "Library");
             RegisterResource(sub.uid, ResourceType::TEXTURE, sub.name, sub.assetPath.empty() ? fileInAssets : sub.assetPath, libPath);
         }
+    }
+    ReloadResourcesForAsset(fileInAssets);
+    if (App && App->editor)
+    {
+        App->editor->SyncSceneComponentsWithResources();
     }
     return meta.uid;
 }
